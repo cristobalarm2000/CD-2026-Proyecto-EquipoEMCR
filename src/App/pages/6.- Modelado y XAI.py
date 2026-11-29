@@ -576,36 +576,46 @@ elif seccion == SECCIONES[4]:
     catalogs = meta_sim["catalogs"]
 
     MESES_NOMBRES = {
-        1: "1 - Enero", 2: "2 - Febrero (Feriado Judicial)", 3: "3 - Marzo (Pico Ingresos)",
+        1: "1 - Enero (Previo a Feriado Judicial)",
+        2: "2 - Febrero (Turnos de Verano)",
+        3: "3 - Marzo (Pico Anual de Ingresos)",
         4: "4 - Abril", 5: "5 - Mayo", 6: "6 - Junio", 7: "7 - Julio", 8: "8 - Agosto",
-        9: "9 - Septiembre", 10: "10 - Octubre", 11: "11 - Noviembre", 12: "12 - Diciembre (Cierre Anual)"
+        9: "9 - Septiembre", 10: "10 - Octubre", 11: "11 - Noviembre",
+        12: "12 - Diciembre (Cierre Anual / Choque Febrero)",
     }
-    DIAS_NOMBRES = {0: "Lunes", 1: "Martes", 2: "Miércoles", 3: "Jueves", 4: "Viernes", 5: "Sábado"}
 
     with st.container(border=True):
-        c_sim1, c_sim2, c_sim3, c_sim4 = st.columns(4)
-        with c_sim1:
+        r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(4)
+        with r1_c1:
             trib_list = catalogs["tribunales"]
             default_trib = trib_list.index("J.F. Viña del Mar") if "J.F. Viña del Mar" in trib_list else 0
             trib_sel = st.selectbox("🏛️ Tribunal de Familia:", trib_list, index=default_trib)
-
+        with r1_c2:
             aud_list = catalogs["tipos_audiencia"]
             default_aud = aud_list.index("AUDIENCIA DE JUICIO") if "AUDIENCIA DE JUICIO" in aud_list else 0
             aud_sel = st.selectbox("📋 Tipo de Audiencia:", aud_list, index=default_aud, format_func=texto_bonito)
-        with c_sim2:
+        with r1_c3:
             proc_list = catalogs["tipos_procedimiento"]
             default_proc = proc_list.index("CONTENCIOSA") if "CONTENCIOSA" in proc_list else 0
             proc_sel = st.selectbox("⚖️ Tipo de Procedimiento:", proc_list, index=default_proc, format_func=texto_bonito)
-
+        with r1_c4:
             mat_list = catalogs["macro_materias"]
             default_mat = mat_list.index("Ordinario_Contencioso_C") if "Ordinario_Contencioso_C" in mat_list else 0
             mat_sel = st.selectbox("📂 Macro-Materia (Prefijo RIT):", mat_list, index=default_mat)
-        with c_sim3:
+
+        r2_c1, r2_c2, r2_c3 = st.columns([1.2, 1, 1.4])
+        with r2_c1:
             mod_sel = st.selectbox("💻 Modalidad Comparecencia:", ["Presencial (0)", "Videoconferencia / Remota (1)"], index=0)
+        with r2_c2:
             orden_sel = st.number_input("🔢 N° Orden Audiencia en Causa:", min_value=1, max_value=15, value=1, step=1)
-        with c_sim4:
-            mes_sel = st.selectbox("📅 Mes de Programación:", list(MESES_NOMBRES.keys()), index=11, format_func=lambda m: MESES_NOMBRES[m])
-            dia_sel = st.selectbox("📆 Día Semana Programación:", list(DIAS_NOMBRES.keys()), index=1, format_func=lambda d: DIAS_NOMBRES[d])
+        with r2_c3:
+            mes_sel = st.selectbox(
+                "📅 Mes en que ingresas la solicitud:",
+                list(MESES_NOMBRES.keys()),
+                index=11,
+                format_func=lambda m: MESES_NOMBRES[m],
+                help="Captura la estacionalidad de la cola judicial al pedir hora (ej. solicitar en noviembre/diciembre choca con la reducción de salas de febrero y el pico de marzo).",
+            )
 
         umbral_sel = st.slider(
             "🎯 Umbral Operativo de Decisión para Alerta de Congestión Severa (> 60 días hábiles):",
@@ -621,7 +631,7 @@ elif seccion == SECCIONES[4]:
         "VIDEOCONFERENCIA_INT": 1 if "1" in mod_sel else 0,
         "ORDEN_AUDIENCIA_CAUSA": int(orden_sel),
         "MES_PROG": int(mes_sel),
-        "DIA_SEM_PROG": int(dia_sel),
+        "DIA_SEM_PROG": 1,  # Día hábil neutro fijo (variable administrativa no controlada por el litigante)
     }
 
     pair_key = f"{trib_sel}|||{aud_sel}"
@@ -720,8 +730,12 @@ elif seccion == SECCIONES[4]:
         f_names = pred_live["feature_names"]
         fx_v = base_v + float(np.sum(vals))
 
-        top_idx = np.argsort(np.abs(vals))[::-1][:8]
-        top_names = [f_names[i] for i in top_idx][::-1]
+        cand_idx = [i for i in np.argsort(np.abs(vals))[::-1] if "Día Semana" not in f_names[i] and "DIA_SEM" not in f_names[i]]
+        top_idx = cand_idx[:8]
+        top_names = [
+            f_names[i].replace("Mes de Programación (1-12)", "Mes ingreso solicitud (1-12)")
+            for i in top_idx
+        ][::-1]
         top_vals = [float(vals[i]) for i in top_idx][::-1]
         colors_bar = ["#C0392B" if v > 0 else "#2980B9" for v in top_vals]
 
