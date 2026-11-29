@@ -11,6 +11,7 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+st.session_state["_page_cfg_done"] = True
 
 # -----------------------------------------------------------------------------
 # 2. Definición de la página de Inicio

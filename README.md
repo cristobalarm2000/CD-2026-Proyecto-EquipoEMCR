@@ -49,13 +49,13 @@ src/App/
    * **Tablero 4: Transformación Digital y Virtualidad:** Evolución de la comparecencia remota por Zoom y ranking de adopción por tribunal.
    * **Tablero 5: Explorador de Microdatos:** Consulta filtrada y exportación en CSV.
 6. **`5.- EDA y Hallazgos`**: Análisis exploratorio interactivo sobre la **espera para una audiencia** (pregunta P1): distribución estadística, análisis de variables numéricas y categóricas, matriz de correlación libre de fugas de información, brecha de eficiencia entre tribunales (2,5x a 3x), sesgo de composición y paradoja de Simpson en audiencias remotas, evolución temporal (2015–2025) y hallazgos accionables para la gestión del estudio jurídico.
-7. **`6.- Modelado y XAI (Avance 3)`**: Módulo integral de Machine Learning y Explicabilidad (`SHAP`) con descarga directa de entregables (`.pptx`, `.ipynb`, `.md`) y **6 secciones interactivas**:
-   * **Sección 1:** Problema jurídico, diccionario de 8 predictores sin fuga de futuro, hallazgos visuales del EDA y experimento de sensibilidad de régimen temporal (`2021–2023` vs `2015–2023`).
-   * **Sección 2:** Comparación rigurosa de 5 modelos (`Dummy`, `Regresión Logística`, `Random Forest`, `XGBoost`, `CatBoost`) en `Train`, `CV 5-Fold` y `Test Out-of-Time` con IC Bootstrap 95% ($B=500$).
-   * **Sección 3:** Curvas ROC y Precision-Recall, matrices de confusión y **calculadora interactiva del umbral de decisión ($\tau$)** sobre las $83.410$ audiencias de Test `2024–2025`.
+7. **`6.- Modelado y XAI (Avance 3)`**: Módulo integral de Machine Learning, Calibración, Explicabilidad (`SHAP`) y Comparación Territorial con descarga directa de entregables (`.pptx`, `.ipynb`, `.md`) y **6 secciones interactivas**:
+   * **Sección 1:** Problema jurídico, diccionario de 8 predictores sin fuga de futuro, hallazgos visuales del EDA y quiebre estructural post-2020.
+   * **Sección 2:** Comparación rigurosa de 5 modelos (`Dummy`, `Regresión Logística`, `Random Forest`, `XGBoost`, `CatBoost`) en `Train`, `CV 5-Fold` y `Test Out-of-Time` + experimento de sensibilidad de régimen (`2021–2023` vs `2015–2023`).
+   * **Sección 3:** Curvas ROC y Precision-Recall, matrices de confusión ($\tau=0,50$ vs $\tau=0,35$), **curva de calibración de probabilidades (*Reliability Diagram*)** e intervalos de confianza Bootstrap 95% (incluyendo Bootstrap agrupado por causa `ID_CAUSA_RIT`).
    * **Sección 4:** Explicabilidad Global (`shap.plots.beeswarm` en `log-odds`) y Local (`shap.plots.waterfall` en 3 casos reales de Test: VP, VN y análisis forense de FN + Árbol interpretable `max_depth=3`).
-   * **Sección 5:** **Simulador LegalTech en Vivo** con inferencia multi-modelo simultánea (`XGBoost`, `Random Forest`, `Regresión Logística`), semáforo SLA y descomposición aditiva SHAP calculada en tiempo real ([`avance3_live_models.joblib`](reports/figures_avance3/avance3_live_models.joblib)).
-   * **Sección 6:** Guion cronometrado de defensa (7 minutos), respuestas a las preguntas de comité y matriz de cumplimiento de la rúbrica.
+   * **Sección 5:** **Simulador LegalTech en Vivo** con desglose en **3 tramos legales SLA (`≤15d`, `16–30d`, `>30d`)**, rango empírico `P25–P75` frente a la mediana regional, inferencia multi-modelo simultánea (`XGBoost`, `Random Forest`, `Regresión Logística`) y descomposición aditiva **TreeSHAP** en tiempo real (100% portable vía JSON/NPZ).
+   * **Sección 6:** **Comparador Territorial Georreferenciado** con mapa interactivo de los 15 tribunales de la C.A. de Valparaíso, ranking de eficiencia con barras de error IC 95% Bootstrap y criterios de uso responsable.
 
 ---
 
@@ -209,13 +209,15 @@ CD-2026-Proyecto-EquipoEMCR/
 │   ├── 02_Auditoria_Calidad_Datos.md              # Auditoría forense exhaustiva y fundamentos jurídicos (Secciones 1 a 10)
 │   ├── 03_evaluacion_proyecto_valor_industria.md  # Evaluación del valor para la industria legal y mercado
 │   ├── 04_plan_avance_proyecto_feedback_profe.md  # Plan de decisión y avance: caso universitario vs. caso producto
+│   ├── 05_reporte_viabilidad_jurimetria_pjud.md   # Evaluación de viabilidad futura con Jurimetría PJUD
 │   ├── 06_Avance_3_Modelado_y_XAI_Justificacion.md # Informe técnico del Avance 3, cumplimiento de rúbrica y guion 7 min
 │   ├── Presentacion_Avance_3_EquipoEMCR.pptx      # Presentación ejecutiva oficial del Avance 3 (10 láminas + 2 anexos)
-│   └── figures_avance3/                           # 9 figuras en alta resolución (300 DPI), resumen JSON y bundle joblib
+│   └── figures_avance3/                           # Figuras en alta resolución (300 DPI) y artefactos portables JSON/NPZ
 ├── src/
 │   ├── Api_Caller/                    # Conector modular hacia la API estadística del Poder Judicial
 │   ├── avance3_pipeline.py            # Pipeline completo de entrenamiento, validación, Bootstrap y SHAP (Avance 3)
 │   ├── build_avance3_deliverables.py  # Generador automatizado de la presentación .pptx y notebook .ipynb
+│   ├── export_portable_avance3.py     # Exportador de artefactos portables (TreeSHAP, calibración, tramos y mapa)
 │   └── App/                           # Plataforma interactiva Streamlit
 │       ├── Inicio.py                  # Portada y router de navegación multi-página
 │       └── pages/
@@ -224,7 +226,7 @@ CD-2026-Proyecto-EquipoEMCR/
 │           ├── 3.- Informe ETL.py
 │           ├── 4.- Dashboard BI.py
 │           ├── 5.- EDA y Hallazgos.py
-│           └── 6.- Modelado y XAI.py  # Módulo interactivo del Avance 3 + Simulador SHAP en Vivo
+│           └── 6.- Modelado y XAI.py  # Módulo interactivo del Avance 3 + Simulador SHAP + Mapa Territorial
 ├── visualizacion BI/
 │   └── infografia_audiencias_familia.html     # Infografía ejecutiva con casos de uso de negocio
 ├── requirements.txt                   # Dependencias del proyecto (incluye duckdb, scikit-learn, xgboost, catboost, shap)
@@ -237,7 +239,7 @@ CD-2026-Proyecto-EquipoEMCR/
 
 ### 1. Clonar el Repositorio y Configurar Entorno
 ```bash
-git clone -b avance6_eherrera https://github.com/cristobalarm2000/CD-2026-Proyecto-EquipoEMCR.git
+git clone https://github.com/cristobalarm2000/CD-2026-Proyecto-EquipoEMCR.git
 cd CD-2026-Proyecto-EquipoEMCR
 
 # Crear y activar entorno virtual (opcional pero recomendado)
