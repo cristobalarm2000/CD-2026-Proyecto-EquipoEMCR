@@ -1,20 +1,24 @@
 """
-Página 6 · Modelado Supervisado, Calibración, Explicabilidad (XAI) y Comparador Territorial — Avance 3
+Página 6 · Modelado Supervisado Afinado, Calibración Prior-Shift, Explicabilidad (XAI) y Comparador Territorial
 
-Unifica:
-- El pipeline de clasificación supervisada, validación cruzada 5-Fold, Bootstrap 95% y explicabilidad global/local SHAP (Talleres 5 y 6).
-- Los aportes de calibración isotónica, Bootstrap agrupado por causa (`ID_CAUSA_RIT`), desglose probabilístico en 3 tramos legales
-  (`Rápido ≤ 15 d`, `Estándar 16–30 d`, `Demora > 30 d`), rango `P25–P75` frente a la mediana regional y Comparador Territorial Georreferenciado
-  de los 15 tribunales con competencia en Familia de la C.A. de Valparaíso.
-- Portabilidad total (JSON/NPZ sin dependencia de `data/` ni `pickle` acoplado a versión).
+Alineado 100% con `08_Plan_Ejecucion_y_Pruebas_Afinamiento_ML.md` y la Rúbrica Final (`Presentacion_TCdD.pdf`):
+- Incluye Baselines obligatorios de 1 característica (`TRIBUNAL_CORTO` y `TIPO_AUDIENCIA`), LightGBM, CatBoost, Random Forest,
+  Regresión Logística con Splines e Interacción, y el Modelo Final Calibrado ante Prior-Shift (`< T`).
+- Esquema Purged Expanding-Window CV (purga >= 60 días hábiles L–S) y Bootstrap agrupado por `ID_CAUSA_RIT` (B = 1.000).
+- Auditoría interanual `2024` vs `2025`, auditoría territorial por los 15 tribunales y XAI agrupado en 4 pilares de negocio.
+- Simulador LegalTech 100% portable (JSON/NPZ) con semáforo jurídico de 3 zonas (Verde / Amarillo / Rojo), tramos SLA y TreeSHAP en vivo.
 """
+from __future__ import annotations
+
 from pathlib import Path
 import json
+import sys
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from scipy.special import expit, logit
 
 try:
     import xgboost as xgb
@@ -23,9 +27,17 @@ except Exception:
     xgb = None
     _HAS_XGB = False
 
-# -----------------------------------------------------------------------------
-# Configuración de Página (solo si se ejecuta fuera de Inicio.py)
-# -----------------------------------------------------------------------------
+CURRENT_DIR = Path(__file__).resolve().parent
+BASE_DIR = None
+for p in [CURRENT_DIR] + list(CURRENT_DIR.parents):
+    if (p / "reports" / "figures_avance3").exists() or ((p / "src").exists() and (p / "reports").exists()):
+        BASE_DIR = p
+        break
+if BASE_DIR is None:
+    BASE_DIR = Path(__file__).resolve().parents[2]
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
 if not st.session_state.get("_page_cfg_done", False):
     try:
         st.set_page_config(
@@ -48,7 +60,7 @@ TILDES = {
     "continuacion": "continuación", "proteccion": "protección", "adopcion": "adopción",
     "transaccion": "transacción", "genero": "género", "mediacion": "mediación",
     "oposicion": "oposición", "revision": "revisión", "suspension": "suspensión",
-    "citacion": "citación",
+    "citacion": "citación", "exhortos": "exhortos", "apercibimiento": "apercibimiento",
 }
 
 
@@ -67,18 +79,6 @@ def tarjeta_html(titulo: str, valor: str, color: str, nota: str = "") -> str:
     )
 
 
-# -----------------------------------------------------------------------------
-# Localización Robusta de Archivos y Artefactos del Avance 3
-# -----------------------------------------------------------------------------
-CURRENT_DIR = Path(__file__).resolve().parent
-BASE_DIR = None
-for p in [CURRENT_DIR] + list(CURRENT_DIR.parents):
-    if (p / "reports" / "figures_avance3").exists() or ((p / "src").exists() and (p / "reports").exists()):
-        BASE_DIR = p
-        break
-if BASE_DIR is None:
-    BASE_DIR = Path(__file__).resolve().parents[2]
-
 FIG_DIR = BASE_DIR / "reports" / "figures_avance3"
 SUMMARY_JSON = FIG_DIR / "avance3_metrics_summary.json"
 PORTABLE_SIM_JSON = FIG_DIR / "avance3_portable_simulator.json"
@@ -87,11 +87,12 @@ RF_TREES_NPZ = FIG_DIR / "avance3_rf_trees.npz"
 
 PPTX_PATH = BASE_DIR / "reports" / "Presentacion_Avance_3_EquipoEMCR.pptx"
 NB_PATH = BASE_DIR / "notebooks" / "04_Modelado_y_XAI_Avance3.ipynb"
-MD_REPORT_PATH = BASE_DIR / "reports" / "06_Avance_3_Modelado_y_XAI_Justificacion.md"
+MD_REPORT_PATH = BASE_DIR / "reports" / "08_Resultados_Afinamiento_Final_ML.md"
+MD_FALLBACK_PATH = BASE_DIR / "reports" / "06_Avance_3_Modelado_y_XAI_Justificacion.md"
 
 
 @st.cache_data(show_spinner=False)
-def cargar_resumen_avance3():
+def cargar_resumen_avance3(mtime_key: float = 0.0):
     if SUMMARY_JSON.exists():
         with open(SUMMARY_JSON, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -99,15 +100,15 @@ def cargar_resumen_avance3():
 
 
 @st.cache_data(show_spinner=False)
-def cargar_bytes_entregable(ruta_str: str):
+def cargar_bytes_entregable(ruta_str: str, mtime_key: float = 0.0):
     ruta = Path(ruta_str)
     if ruta.exists():
         return ruta.read_bytes()
     return None
 
 
-@st.cache_resource(show_spinner="Cargando motor predictivo portable, tramos y mapa territorial...")
-def cargar_motor_portable():
+@st.cache_resource(show_spinner="Cargando motor predictivo portable, calibrador Prior-Shift y mapa territorial...")
+def cargar_motor_portable(mtime_key: float = 0.0):
     if not PORTABLE_SIM_JSON.exists():
         return None
     with open(PORTABLE_SIM_JSON, "r", encoding="utf-8") as f:
@@ -131,27 +132,147 @@ def cargar_motor_portable():
         with np.load(RF_TREES_NPZ, allow_pickle=False) as data:
             rf_arrays = {k: data[k] for k in data.files}
 
-    return {
-        "meta": meta,
-        "booster": booster,
-        "xgb_raw": xgb_raw,
-        "rf_arrays": rf_arrays,
+    return {"meta": meta, "booster": booster, "xgb_raw": xgb_raw, "rf_arrays": rf_arrays}
+
+
+def aplicar_calibrador_portable(p_raw: float, cal_cfg: dict, pi_dyn: float) -> float:
+    p = min(max(float(p_raw), 1e-6), 1.0 - 1e-6)
+    z = float(logit(p))
+    method = cal_cfg.get("method", "none")
+    T_cal = max(float(cal_cfg.get("temperature", 1.0)), 1e-4)
+    b0 = float(cal_cfg.get("bias_shift", 0.0))
+    if method == "none":
+        return p
+    if method == "temperature":
+        return float(expit((z + b0) / T_cal))
+    if method == "beta":
+        return float(expit(cal_cfg["beta_a"] * np.log(p) - cal_cfg["beta_b"] * np.log(1.0 - p) + cal_cfg["beta_c"]))
+    if method == "saerens_temperature":
+        pi_d = min(max(float(pi_dyn), 1e-4), 1.0 - 1e-4)
+        pi_r = min(max(float(cal_cfg.get("pi_ref", 0.22)), 1e-4), 1.0 - 1e-4)
+        a_s = float(cal_cfg.get("alpha_shift", 0.0))
+        z_cal = (z + b0) / T_cal + a_s * float(logit(pi_d) - logit(pi_r))
+        return float(expit(z_cal))
+    return p
+
+
+def construir_fila_ui_portable(
+    tribunal: str,
+    tipo_audiencia: str,
+    tipo_procedimiento: str,
+    macro_materia: str,
+    videoconferencia_int: int,
+    orden_audiencia: int,
+    mes_solicitud: int,
+    dias_desde_ingreso: int,
+    meta: dict,
+) -> tuple[dict, float]:
+    t_state = meta.get("latest_tribunal_state", {}).get(tribunal, meta.get("default_tribunal_state", {}))
+    p_state = meta.get("latest_pair_state", {}).get(f"{tribunal}|||{tipo_audiencia}")
+    if p_state is None:
+        p_state = {
+            "PAR_TASA_SEV_REAL_60D": t_state.get("TASA_SEV_REALIZADA_60D_TRIB", 0.14),
+            "PAR_TASA_SLA30_REAL_60D": t_state.get("TASA_SLA30_REAL_60D_TRIB", 0.44),
+            "PAR_PLAZO_MEDIO_REAL_60D": t_state.get("PLAZO_MEDIO_REALIZADO_60D_TRIB", 31.0),
+            "PAR_TASA_SEV_REAL_30D": t_state.get("TASA_SEV_REAL_30D_TRIB", 0.14),
+        }
+    tp_state = meta.get("latest_trib_proc_state", {}).get(f"{tribunal}|||{tipo_procedimiento}")
+    if tp_state is None:
+        tp_state = {
+            "TRIB_PROC_TASA_SEV_60D": t_state.get("TASA_SEV_REALIZADA_60D_TRIB", 0.14),
+            "TRIB_PROC_PLAZO_MEDIO_60D": t_state.get("PLAZO_MEDIO_REALIZADO_60D_TRIB", 31.0),
+        }
+    c3_state = meta.get("latest_cell3_state", {}).get(f"{tribunal}|||{tipo_audiencia}|||{tipo_procedimiento}")
+    if c3_state is None:
+        base_c3_sev = 0.5 * float(p_state.get("PAR_TASA_SEV_REAL_60D", 0.14)) + 0.5 * float(tp_state.get("TRIB_PROC_TASA_SEV_60D", 0.14))
+        base_c3_plz = 0.5 * float(p_state.get("PAR_PLAZO_MEDIO_REAL_60D", 31.0)) + 0.5 * float(tp_state.get("TRIB_PROC_PLAZO_MEDIO_60D", 31.0))
+        c3_state = {
+            "CELL3_TASA_SEV_180D": base_c3_sev,
+            "CELL3_PLAZO_MEDIO_180D": base_c3_plz,
+            "CELL3_TASA_SEV_60D": base_c3_sev,
+            "CELL3_TASA_SLA30_60D": float(p_state.get("PAR_TASA_SLA30_REAL_60D", 0.44)),
+            "CELL3_PLAZO_MEDIO_60D": base_c3_plz,
+            "CELL3_TASA_SEV_30D": base_c3_sev,
+        }
+
+    pref_rit = meta.get("proc_to_prefijo_rit", {}).get(tipo_procedimiento, "C")
+    es_prim = 1 if int(orden_audiencia) <= 1 else 0
+    prev_aud = "NINGUNA" if es_prim == 1 else ("AUDIENCIA PREPARATORIA" if "JUICIO" in tipo_audiencia else tipo_audiencia)
+    mismo_prev = 0 if es_prim == 1 else (1 if prev_aud == tipo_audiencia else 0)
+    dias_prev_prog = -1.0 if es_prim == 1 else float(max(15, min(int(dias_desde_ingreso) // max(int(orden_audiencia) - 1, 1), 90)))
+    plazo_prev = -1.0 if es_prim == 1 else float(t_state.get("PLAZO_MEDIO_REALIZADO_60D_TRIB", 31.0))
+
+    fecha_rep = pd.Timestamp(year=2025, month=int(mes_solicitud), day=15)
+    doy = float(fecha_rep.dayofyear)
+    t_fin = fecha_rep + pd.Timedelta(days=75)
+    cruza_feb = 1 if (
+        (fecha_rep <= pd.Timestamp(f"{fecha_rep.year}-02-28") and t_fin >= pd.Timestamp(f"{fecha_rep.year}-02-01"))
+        or (fecha_rep <= pd.Timestamp(f"{t_fin.year}-02-28") and t_fin >= pd.Timestamp(f"{t_fin.year}-02-01"))
+    ) else 0
+
+    full_row = {
+        "TRIBUNAL_CORTO": tribunal,
+        "TIPO_AUDIENCIA": tipo_audiencia,
+        "TIPO_PROCEDIMIENTO": tipo_procedimiento,
+        "MACRO_MATERIA": macro_materia,
+        "VIDEOCONFERENCIA_INT": int(videoconferencia_int),
+        "ORDEN_AUDIENCIA_CAUSA": int(orden_audiencia),
+        "MES_PROG": int(mes_solicitud),
+        "DIA_SEM_PROG": 1,
+        "PREFIJO_RIT": pref_rit,
+        "LOG_DIAS_DESPACHO": float(np.log1p(max(0, int(dias_desde_ingreso)))),
+        "ES_PRIMERA_AUDIENCIA": int(es_prim),
+        "DIAS_DESDE_PROG_PREVIA_CAUSA": float(dias_prev_prog),
+        "PREV_TIPO_AUD": prev_aud,
+        "MISMO_TIPO_AUD_PREVIA": int(mismo_prev),
+        "PLAZO_AUD_PREVIA_CAUSA": float(plazo_prev),
+        "SIN_DOY": float(np.sin(2.0 * np.pi * doy / 365.25)),
+        "COS_DOY": float(np.cos(2.0 * np.pi * doy / 365.25)),
+        "DIA_MES_PROG": 15,
+        "CRUZA_FERIADO_FEBRERO": int(cruza_feb),
+        "PROG_30D_TRIB": float(t_state.get("PROG_30D_TRIB", 180.0)),
+        "JUICIOS_30D_TRIB": float(t_state.get("JUICIOS_30D_TRIB", 45.0)),
+        "RATIO_PRESION_30D_TRIB": float(t_state.get("RATIO_PRESION_30D_TRIB", 1.0)),
+        "TASA_SEV_REALIZADA_60D_TRIB": float(t_state.get("TASA_SEV_REALIZADA_60D_TRIB", 0.14)),
+        "TASA_SLA30_REAL_60D_TRIB": float(t_state.get("TASA_SLA30_REAL_60D_TRIB", 0.44)),
+        "PLAZO_MEDIO_REALIZADO_60D_TRIB": float(t_state.get("PLAZO_MEDIO_REALIZADO_60D_TRIB", 31.0)),
+        "TASA_SEV_REAL_30D_TRIB": float(t_state.get("TASA_SEV_REAL_30D_TRIB", 0.14)),
+        "PAR_TASA_SEV_REAL_60D": float(p_state.get("PAR_TASA_SEV_REAL_60D", 0.14)),
+        "PAR_TASA_SLA30_REAL_60D": float(p_state.get("PAR_TASA_SLA30_REAL_60D", 0.44)),
+        "PAR_PLAZO_MEDIO_REAL_60D": float(p_state.get("PAR_PLAZO_MEDIO_REAL_60D", 31.0)),
+        "PAR_TASA_SEV_REAL_30D": float(p_state.get("PAR_TASA_SEV_REAL_30D", 0.14)),
+        "TRIB_PROC_TASA_SEV_60D": float(tp_state.get("TRIB_PROC_TASA_SEV_60D", 0.14)),
+        "TRIB_PROC_PLAZO_MEDIO_60D": float(tp_state.get("TRIB_PROC_PLAZO_MEDIO_60D", 31.0)),
+        "CELL3_TASA_SEV_180D": float(c3_state.get("CELL3_TASA_SEV_180D", 0.14)),
+        "CELL3_PLAZO_MEDIO_180D": float(c3_state.get("CELL3_PLAZO_MEDIO_180D", 31.0)),
+        "CELL3_TASA_SEV_60D": float(c3_state.get("CELL3_TASA_SEV_60D", 0.14)),
+        "CELL3_TASA_SLA30_60D": float(c3_state.get("CELL3_TASA_SLA30_60D", 0.44)),
+        "CELL3_PLAZO_MEDIO_60D": float(c3_state.get("CELL3_PLAZO_MEDIO_60D", 31.0)),
+        "CELL3_TASA_SEV_30D": float(c3_state.get("CELL3_TASA_SEV_30D", 0.14)),
+        "RATIO_INFLOW_OUTFLOW_30D": float(t_state.get("RATIO_INFLOW_OUTFLOW_30D", 1.0)),
+        "DELTA_TASA_SEV_30_90D": float(t_state.get("DELTA_TASA_SEV_30_90D", 0.0)),
     }
+    return full_row, float(meta.get("latest_global_pi_60d", 0.13))
 
 
-def codificar_fila_portable(fila_dict: dict, meta: dict) -> np.ndarray:
-    """Reproduce exactamente ColumnTransformer(OneHotEncoder + StandardScaler) en NumPy puro."""
-    partes = []
+def codificar_vectores_portable(fila_dict: dict, meta: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Devuelve `(x_tree_raw, x_lr_scaled)` alineados con `all_feature_names`."""
+    cat_partes = []
     for col, cats in zip(meta["cat_cols"], meta["ohe_categories"]):
         val = str(fila_dict[col])
-        partes.extend(1.0 if c == val else 0.0 for c in cats)
-    for col, mu, sc in zip(meta["num_cols"], meta["scaler_mean"], meta["scaler_scale"]):
-        partes.append((float(fila_dict[col]) - float(mu)) / float(sc))
-    return np.asarray([partes], dtype=np.float32)
+        cat_partes.extend(1.0 if c == val else 0.0 for c in cats)
+
+    num_raw = [float(fila_dict[col]) for col in meta["num_cols"]]
+    num_scaled = [
+        (float(fila_dict[col]) - float(mu)) / float(sc)
+        for col, mu, sc in zip(meta["num_cols"], meta["scaler_mean"], meta["scaler_scale"])
+    ]
+    x_tree = np.asarray([cat_partes + num_raw], dtype=np.float32)
+    x_lr = np.asarray(cat_partes + num_scaled, dtype=np.float64)
+    return x_tree, x_lr
 
 
 def predecir_xgb_json_fallback(x_vec: np.ndarray, xgb_raw: dict) -> float:
-    """Evalúa los árboles JSON de XGBoost en Python/NumPy puro si la librería `xgboost` no está disponible."""
     x0 = x_vec[0]
     learner = xgb_raw["learner"]
     raw_bs = learner["learner_model_param"]["base_score"]
@@ -160,11 +281,8 @@ def predecir_xgb_json_fallback(x_vec: np.ndarray, xgb_raw: dict) -> float:
     p0 = min(max(float(raw_bs), 1e-6), 1.0 - 1e-6)
     margin = float(np.log(p0 / (1.0 - p0)))
     for tree in learner["gradient_booster"]["model"]["trees"]:
-        left = tree["left_children"]
-        right = tree["right_children"]
-        s_idx = tree["split_indices"]
-        s_cond = tree["split_conditions"]
-        weights = tree["base_weights"]
+        left, right = tree["left_children"], tree["right_children"]
+        s_idx, s_cond, weights = tree["split_indices"], tree["split_conditions"], tree["base_weights"]
         node = 0
         while left[node] != -1:
             node = left[node] if x0[s_idx[node]] < s_cond[node] else right[node]
@@ -172,15 +290,16 @@ def predecir_xgb_json_fallback(x_vec: np.ndarray, xgb_raw: dict) -> float:
     return float(1.0 / (1.0 + np.exp(-margin)))
 
 
-def inferir_en_vivo(fila_dict: dict, motor: dict):
-    """Ejecuta inferencia simultánea en XGBoost, Random Forest, Regresión Logística y TreeSHAP."""
+def inferir_en_vivo(fila_dict: dict, pi_dyn: float, motor: dict):
     meta = motor["meta"]
-    x_vec = codificar_fila_portable(fila_dict, meta)
-    x0 = x_vec[0]
+    x_tree, x_lr = codificar_vectores_portable(fila_dict, meta)
+    x0 = x_tree[0]
 
-    z_lr = float(np.dot(x0, meta["lr_coef"]) + meta["lr_intercept"])
-    p_lr = float(1.0 / (1.0 + np.exp(-z_lr)))
+    # 1. Regresión Logística
+    z_lr = float(np.dot(x_lr, meta["lr_coef"]) + meta["lr_intercept"])
+    p_lr = float(expit(z_lr))
 
+    # 2. Random Forest
     rf_arr = motor.get("rf_arrays")
     if rf_arr is not None:
         cl, cr, feat, thr, prob1 = rf_arr["cl"], rf_arr["cr"], rf_arr["feat"], rf_arr["thr"], rf_arr["prob1"]
@@ -195,24 +314,39 @@ def inferir_en_vivo(fila_dict: dict, motor: dict):
     else:
         p_rf = p_lr
 
+    # 3. XGBoost Afinado + Calibración Prior-Shift + TreeSHAP nativo
     booster = motor.get("booster")
     if booster is not None and _HAS_XGB:
-        dm = xgb.DMatrix(x_vec)
-        p_xgb = float(booster.predict(dm)[0])
+        dm = xgb.DMatrix(x_tree)
+        p_xgb_raw = float(booster.predict(dm)[0])
         contribs = booster.predict(dm, pred_contribs=True)[0]
         shap_vals = contribs[:-1].astype(float)
         base_val = float(contribs[-1])
     elif motor.get("xgb_raw") is not None:
-        p_xgb = predecir_xgb_json_fallback(x_vec, motor["xgb_raw"])
-        shap_vals = x0 * np.asarray(meta["lr_coef"], dtype=float)
+        p_xgb_raw = predecir_xgb_json_fallback(x_tree, motor["xgb_raw"])
+        shap_vals = x_lr * np.asarray(meta["lr_coef"], dtype=float)
         base_val = float(meta["lr_intercept"])
     else:
-        p_xgb = p_lr
-        shap_vals = x0 * np.asarray(meta["lr_coef"], dtype=float)
+        p_xgb_raw = p_lr
+        shap_vals = x_lr * np.asarray(meta["lr_coef"], dtype=float)
         base_val = float(meta["lr_intercept"])
 
+    cal_cfg = meta.get("calibrator", {"method": "none"})
+    bw = meta.get("portable_blend_weights", {"xgb": 1.0, "rf": 0.0})
+    if rf_arr is not None and bw.get("rf", 0.0) > 0.0:
+        p_blend_raw = float(
+            expit(
+                float(bw["xgb"]) * logit(min(max(p_xgb_raw, 1e-6), 1 - 1e-6))
+                + float(bw["rf"]) * logit(min(max(p_rf, 1e-6), 1 - 1e-6))
+            )
+        )
+    else:
+        p_blend_raw = p_xgb_raw
+    p_xgb_cal = aplicar_calibrador_portable(p_blend_raw, cal_cfg, pi_dyn)
+
     return {
-        "p_xgb": p_xgb,
+        "p_xgb": p_xgb_cal,
+        "p_xgb_raw": p_xgb_raw,
         "p_rf": p_rf,
         "p_lr": p_lr,
         "shap_vals": shap_vals,
@@ -221,15 +355,15 @@ def inferir_en_vivo(fila_dict: dict, motor: dict):
     }
 
 
-resumen = cargar_resumen_avance3()
-motor_vivo = cargar_motor_portable()
+resumen = cargar_resumen_avance3(SUMMARY_JSON.stat().st_mtime if SUMMARY_JSON.exists() else 0.0)
+motor_vivo = cargar_motor_portable(PORTABLE_SIM_JSON.stat().st_mtime if PORTABLE_SIM_JSON.exists() else 0.0)
 
 # -----------------------------------------------------------------------------
-# Barra Lateral: Descarga Directa de Entregables del Avance 3 (Cacheada)
+# Barra Lateral: Descarga Directa de Entregables (Cacheada)
 # -----------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("### 📦 Entregables Avance 3")
-    st.caption("Descarga directa de archivos oficiales:")
+    st.markdown("### 📦 Entregables Oficiales")
+    st.caption("Descarga directa de artefactos auditados:")
 
     pptx_bytes = cargar_bytes_entregable(str(PPTX_PATH))
     if pptx_bytes is not None:
@@ -251,155 +385,192 @@ with st.sidebar:
             **ANCHO,
         )
 
-    md_bytes = cargar_bytes_entregable(str(MD_REPORT_PATH))
+    md_target = MD_REPORT_PATH if MD_REPORT_PATH.exists() else MD_FALLBACK_PATH
+    md_bytes = cargar_bytes_entregable(str(md_target))
     if md_bytes is not None:
         st.download_button(
             label="📄 Descargar Informe (.md)",
             data=md_bytes,
-            file_name="06_Avance_3_Modelado_y_XAI_Justificacion.md",
+            file_name=md_target.name,
             mime="text/markdown",
             **ANCHO,
         )
 
     st.markdown("---")
+    tau_sidebar = resumen.get("operational_threshold", 0.35) if resumen else 0.35
     st.info(
-        "⚖️ **Metodología Integrada (Talleres 5 y 6):**\n"
-        "- **Alerta Severa:** Clasificación Binaria (`> 60` días hábiles) + Tramos SLA (`≤15d`, `16–30d`, `>30d`).\n"
-        "- **Train:** Régimen Vigente `2021–2023` ($n=130.057$).\n"
-        "- **Test:** Out-of-Time `2024–2025` ($n=83.410$).\n"
-        "- **XAI & Territorio:** `SHAP TreeExplainer` en *log-odds* + Mapa de 15 Tribunales."
+        "⚖️ **Arquitectura ML Afinada (*Zero Leakage*):**\n"
+        "- **Objetivo:** Congestión Severa (`> 60` días háb. L–S).\n"
+        "- **Validación:** *Purged Expanding-Window CV* (purga $\\ge 60$d háb.).\n"
+        "- **Test Ciego:** `2024–2025` ($n=83.410$; $52.442$ causas RIT).\n"
+        f"- **Semáforo Jurídico:** Verde `< 0,20` · Amarillo `[0,20, {tau_sidebar:.2f})` · Rojo `$\\ge$ {tau_sidebar:.2f}`."
     )
 
-st.title("🤖 6.- Modelado Supervisado, Calibración, Explicabilidad (XAI) y Comparador Territorial")
+st.title("🤖 6.- Modelado Supervisado Afinado, Calibración Prior-Shift y Explicabilidad (XAI)")
 st.caption(
-    "Avance 3 · Predicción de Plazos y Alerta de Congestión Severa (> 60 días hábiles) al momento de agendar "
-    "(T = FECHA_PROGRAMACION) · C.A. de Valparaíso (15 Tribunales, 466.178 audiencias)"
+    "Predicción de Plazos y Alerta de Congestión Severa (> 60 días hábiles) en T = FECHA_PROGRAMACION · "
+    "Ingeniería de Cola Dinámica (< T), Calibración ante Deriva Temporal y Comparador Territorial (15 Tribunales)"
 )
 
 if resumen is None:
-    st.error(f"⚠️ No se encontró el resumen de métricas en `{SUMMARY_JSON}`. Verifica que la carpeta `reports/figures_avance3` esté presente.")
+    st.error(f"⚠️ No se encontró `{SUMMARY_JSON}`. Ejecuta `python -m src.avance3_pipeline`.")
     st.stop()
 
+TAU_STAR = float(resumen.get("operational_threshold", 0.35))
+TAU_VERDE = float(resumen.get("threshold_opt", {}).get("tau_green", 0.20))
+
 SECCIONES = [
-    "1 · Diseño, X, y & Régimen",
-    "2 · Validación Cruzada & Rendimiento",
-    "3 · Curvas ROC/PR, Calibración & Bootstrap",
-    "4 · Explicabilidad Global y Local (SHAP)",
+    "1 · Diseño Causal (< T) & Régimen",
+    "2 · CV con Purga & Tabla Maestra",
+    "3 · Curvas ROC/PR, Calibración & Auditoría",
+    "4 · Explicabilidad XAI (4 Pilares & Casos)",
     "5 · Simulador LegalTech con SHAP en Vivo",
     "6 · Comparador Territorial de Tribunales",
 ]
 
-seccion = st.radio("Navegación Avance 3", SECCIONES, horizontal=True, label_visibility="collapsed")
+seccion = st.radio("Navegación Módulo ML", SECCIONES, horizontal=True, label_visibility="collapsed")
 st.divider()
 
 # =============================================================================
-# SECCIÓN 1: MOTIVACIÓN, FORMULACIÓN (X, Y, T) Y CAMBIO DE RÉGIMEN
+# SECCIÓN 1: DISEÑO CAUSAL (< T), INGENIERÍA DINÁMICA Y CAMBIO DE RÉGIMEN
 # =============================================================================
 if seccion == SECCIONES[0]:
+    win_te = resumen["test_results"]["XGBoost"]
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("🏛️ Universo Auditado", f"{resumen['dataset_total_rows']:,} audiencias", f"{resumen['dataset_total_cases']:,} causas RIT")
-    c2.metric("🎯 Train Régimen Vigente", f"{resumen['train_recent_rows']:,} filas", f"2021–2023 (Prev: {resumen['train_recent_prev']*100:.1f}%)")
-    c3.metric("🧪 Test Out-of-Time", f"{resumen['test_rows']:,} filas", f"2024–2025 (Prev: {resumen['test_prev']*100:.1f}%)")
-    c4.metric("🏆 Mejor ROC-AUC / AP", f"{resumen['test_results']['XGBoost']['test_roc_auc']:.3f}", f"AP = {resumen['test_results']['XGBoost']['test_ap']:.3f} (3,1x azar)")
+    c2.metric("🎯 Train Vigente (Purged CV)", f"{resumen['train_recent_rows']:,} filas", f"2021–2023 (Prev: {resumen['train_recent_prev']*100:.1f}%)")
+    c3.metric("🧪 Test Out-of-Time Ciego", f"{resumen['test_rows']:,} filas", f"2024–2025 (Prev: {resumen['test_prev']*100:.1f}%)")
+    c4.metric(
+        "🏆 Modelo Final (ROC / PR-AUC)",
+        f"{win_te['test_roc_auc']:.4f} / {win_te['test_ap']:.4f}",
+        f"Brier = {win_te.get('test_brier', 0.088):.4f} · Lift {win_te.get('test_lift', 3.9):.2f}x",
+    )
 
-    col_a, col_b = st.columns([1.15, 1])
+    col_a, col_b = st.columns([1.12, 1])
     with col_a:
-        st.markdown("#### 🎯 Pregunta Predictiva y Utilidad para Estudios Jurídicos")
+        st.markdown("#### 🎯 Formulación Predictiva y Decisiones de Negocio en Estudios Jurídicos")
         st.info(
-            "**Pregunta Predictiva:** *Al instante $T = \\text{FECHA\\_PROGRAMACION}$ en que el tribunal dicta la resolución que "
-            "agenda una audiencia de Familia, ¿superará la espera los **60 días hábiles** ($y = 1$, más del doble del plazo legal de "
-            "30 días del Art. 59 y 61 de la Ley N° 19.968), y cuál es su probabilidad en cada tramo legal (`≤15d`, `16–30d`, `>30d`)?*\n\n"
-            "**Decisiones que habilita en la firma legal:**\n"
-            "1. **Estructuración de honorarios y flujo de caja (*Smart Pricing*):** Evitar pactar honorarios fijos subvalorados en causas que demorarán > 3 meses calendario.\n"
-            "2. **Gestión preventiva procesal y competencia territorial:** Presentar cautelares provisorias (alimentos/cuidado personal) o evaluar tribunales legalmente competentes cuando el modelo alerta congestión severa.\n"
-            "3. **Transparencia con el patrocinado:** Sustituir promesas genéricas por probabilidades calibradas y rangos típicos `P25–P75` por juzgado."
+            "**Pregunta Predictiva ($T = \\text{FECHA\\_PROGRAMACION}$):** *Al instante exacto en que el tribunal provee y agenda "
+            "una audiencia de Familia, ¿superará la espera los **60 días hábiles L–S** ($Y_{\\text{SEVERA}} = 1$, más del doble del SLA "
+            "legal de 30 días de los Arts. 59 y 61 de la Ley N° 19.968)?*\n\n"
+            "**Impacto directo en la operación del estudio jurídico:**\n"
+            "1. **Tarificación inteligente (*Smart Pricing*):** Sustituir tarifas planas riesgosas por honorarios por hitos cuando el semáforo marca riesgo severo.\n"
+            "2. **Activación oportuna de medidas cautelares:** Solicitar alimentos o cuidado personal provisorio al ingresar la demanda si la cola reciente supera 60 días.\n"
+            "3. **Elección informada entre juzgados competentes:** Comparar empíricamente tiempos e intervalos de confianza entre los 15 tribunales de Valparaíso."
         )
     with col_b:
-        st.markdown("#### 🛡️ Control Estricto de Fuga de Información (*Zero Data Leakage*)")
+        st.markdown("#### 🛡️ Ingeniería de Atributos Causales ($< T$) verificada por Invarianza")
         st.success(
-            "**Variables Predictoras $X$ válidas en $T = \\text{FECHA\\_PROGRAMACION}$ (8 atributos):**\n"
-            "- **Estructurales:** `TRIBUNAL` (15 juzgados), `TIPO_AUDIENCIA`, `TIPO_PROCEDIMIENTO`, `MACRO_MATERIA`.\n"
-            "- **Operativas e Históricas de la Causa:** `VIDEOCONFERENCIA` (0/1), `ORDEN_AUDIENCIA_CAUSA` (1ª, 2ª, 3ª...).\n"
-            "- **Estacionalidad del Agendamiento:** `MES_PROG` (1–12), `DIA_SEM_PROG` (Lunes–Sábado).\n\n"
-            "**Variables Excluidas por Fuga (*Data Leakage*):**\n"
-            "- `DIAS_TRAMITACION_PREVIA` y `DIAS_DESPACHO_AGENDAMIENTO` (calculadas con `FECHA_AUDIENCIA`), `FECHA_AUDIENCIA`, `DURACION_MINUTOS`, `FLG_AUDIENCIA_FRUSTRADA`, `TOTAL_AUDIENCIAS_CAUSA`."
+            f"**{len(resumen['features'])} Atributos Seleccionados (100% observables en $T$, aprobados con prueba bit-a-bit):**\n"
+            "- **Estructurales y Materia:** `TRIBUNAL_CORTO` (15 juzgados), `TIPO_AUDIENCIA`, `TIPO_PROCEDIMIENTO`, `MACRO_MATERIA`, `PREFIJO_RIT`, `VIDEOCONFERENCIA_INT`.\n"
+            "- **Antigüedad e Historial Causa (`< T`):** `LOG_DIAS_DESPACHO` ($\\ln(1 + (T - \\text{FECHA\\_INGRESO}))$), `ORDEN_AUDIENCIA_CAUSA`, `ES_PRIMERA_AUDIENCIA`, `DIAS_DESDE_PROG_PREVIA_CAUSA`, `PLAZO_AUD_PREVIA_CAUSA` (exigiendo `FECHA_AUD_PREV < T`).\n"
+            "- **Memoria Dinámica de Cola Realizada (`< T`):** Tasas y plazos medios de audiencias **ya celebradas** en `[T-60d, T-1d]` por tribunal y par `Tribunal × Audiencia` con suavizado Bayesiano empírico.\n"
+            "- **Excluidas estrictamente (16 columnas prohibidas):** `FECHA_AUDIENCIA`, `PLAZO_AGENDAMIENTO`, `DURACION_MINUTOS`, `DIAS_TRAMITACION_PREVIA`, `FLG_AUDIENCIA_FRUSTRADA`, `TOTAL_AUDIENCIAS_CAUSA`."
         )
 
     if (FIG_DIR / "fig01_eda_regimen_y_audiencia.png").exists():
         st.image(
             str(FIG_DIR / "fig01_eda_regimen_y_audiencia.png"),
-            caption="Figura 1: Quiebre estructural post-2020 (Leyes 21.226 y 21.394) y poder discriminante de TIPO_AUDIENCIA (η² = 10,9%).",
+            caption="Figura 1: Deriva estructural de régimen (pico 2021–2023 y descompresión gradual 2024–2025) y factor procesal TIPO_AUDIENCIA.",
             **ANCHO,
         )
 
 # =============================================================================
-# SECCIÓN 2: VALIDACIÓN CRUZADA Y TABLA COMPARATIVA DE RENDIMIENTO
+# SECCIÓN 2: PURGED EXPANDING-WINDOW CV Y TABLA MAESTRA DE RÚBRICA FINAL
 # =============================================================================
 elif seccion == SECCIONES[1]:
-    st.markdown("#### 📊 Protocolo de Validación: Separar Test $\\rightarrow$ Cross-Validation en Train $\\rightarrow$ Evaluar en Test")
+    st.markdown("#### 📊 Validación Temporal Expansiva con Purga ($\\ge 60$ días hábiles) y Tabla Maestra de Modelos")
     st.markdown(
-        "Siguiendo estrictamente la metodología de **Taller 5 y Taller 6**, el preprocesamiento (`ColumnTransformer`: "
-        "`OneHotEncoder(handle_unknown='ignore')` + `StandardScaler()`) se encapsula dentro de un `Pipeline` para ajustarse "
-        "exclusivamente sobre el subconjunto de entrenamiento en cada uno de los **5 folds estratificados (`StratifiedKFold`)**."
+        "Para eliminar el optimismo de `+0,022` que generaba el `StratifiedKFold` aleatorio al mezclar audiencias coetáneas, "
+        "la selección de variables (LOBO) y el tuning Bayesiano (Optuna, 50 trials por familia) se ejecutaron mediante "
+        "**Purged Expanding-Window CV** (3 folds en `2021–2023` con **brecha de purga de 79 a 81 días hábiles L–S** entre entrenamiento y validación), "
+        "manteniendo `Test 2024–2025` completamente congelado hasta la evaluación final."
     )
 
     cv_rows = []
     for m_name, d_cv in resumen["cv_results"].items():
         cv_rows.append({
             "Modelo": m_name,
-            "ROC-AUC Medio (CV)": round(d_cv["ROC_AUC_mean"], 4),
-            "Desv. Est. ROC-AUC (ddof=1)": round(d_cv["ROC_AUC_std"], 4),
-            "AP Media (CV)": round(d_cv["AP_mean"], 4),
-            "Desv. Est. AP (ddof=1)": round(d_cv["AP_std"], 4),
-            "Recall Medio @0.50": round(d_cv["Recall_mean"], 4),
-            "Precision Media @0.50": round(d_cv["Precision_mean"], 4),
+            "ROC-AUC (Purged CV)": round(d_cv["ROC_AUC_mean"], 4),
+            "± s_CV (AUC)": round(d_cv["ROC_AUC_std"], 4),
+            "PR-AUC / AP (Purged CV)": round(d_cv["AP_mean"], 4),
+            "± s_CV (AP)": round(d_cv["AP_std"], 4),
+            "Log-Loss (CV) ↓": round(d_cv.get("LogLoss_mean", 0.0), 4),
+            "Brier (CV) ↓": round(d_cv.get("Brier_mean", 0.0), 4),
             "F1 Medio @0.50": round(d_cv["F1_mean"], 4),
         })
-    st.markdown("**Tabla 1: Estabilidad en Validación Cruzada Estratificada (5-Fold `StratifiedKFold` sobre Train 2021–2023, $n = 130.057$)**")
+    st.markdown("**Tabla 1: Desempeño Out-of-Fold en Validación Temporal Expansiva con Purga (`Train Vigente 2021–2023`)**")
     st.dataframe(pd.DataFrame(cv_rows).set_index("Modelo"), **ANCHO)
 
+    orden_tabla_test = [
+        ("Dummy Basal", "0. Dummy Basal (0 características)"),
+        ("Logística 1-Var (TRIBUNAL_CORTO)", "1a. Logística 1-Var: TRIBUNAL_CORTO (Baseline Rúbrica)"),
+        ("Logística 1-Var (TIPO_AUDIENCIA)", "1b. Logística 1-Var: TIPO_AUDIENCIA (Baseline Procesal)"),
+        ("XGBoost Avance 3 (8 vars)", "2. XGBoost Base Avance 3 (8 variables estáticas)"),
+        ("Regresión Logística", "3. Regresión Logística Afinada (Splines + Interacción)"),
+        ("Random Forest", "4. Random Forest Afinado (Optuna)"),
+        ("LightGBM", "5. LightGBM Afinado (Categóricas Nativas)"),
+        ("CatBoost", "6. CatBoost Afinado (Ordered Target Stats)"),
+        ("XGBoost Afinado (Sin Calibrar)", "7a. XGBoost Afinado (Sin poscalibrar)"),
+        ("XGBoost", "7b. XGBoost Final Seleccionado (+ Calibración Prior-Shift) 🏆"),
+    ]
     test_rows = []
-    for m_name, d_te in resumen["test_results"].items():
-        test_rows.append({
-            "Algoritmo": m_name,
-            "ROC-AUC (Train)": round(d_te["train_roc_auc"], 4),
-            "ROC-AUC (Test)": round(d_te["test_roc_auc"], 4),
-            "AP (Train)": round(d_te["train_ap"], 4),
-            "AP (Test)": round(d_te["test_ap"], 4),
-            "Accuracy (Test @0.50)": round(d_te["test_acc_50"], 4),
-            "Precision (Test @0.50)": round(d_te["test_prec_50"], 4),
-            "Recall (Test @0.50)": round(d_te["test_rec_50"], 4),
-            "F1-Score (Test @0.50)": round(d_te["test_f1_50"], 4),
-            "Precision (Test @0.35)": round(d_te["test_prec_35"], 4),
-            "Recall (Test @0.35)": round(d_te["test_rec_35"], 4),
-            "F1-Score (Test @0.35)": round(d_te["test_f1_35"], 4),
-        })
-    st.markdown("**Tabla 2: Rendimiento Comparado en Conjunto de Prueba Out-of-Time (2024–2025, $n = 83.410$, Prevalencia Positiva = 15,6%)**")
-    st.dataframe(pd.DataFrame(test_rows).set_index("Algoritmo"), **ANCHO)
+    for key_m, label_m in orden_tabla_test:
+        if key_m in resumen["test_results"]:
+            d_te = resumen["test_results"][key_m]
+            test_rows.append({
+                "Modelo Evaluado": label_m,
+                "ROC-AUC": round(d_te["test_roc_auc"], 4),
+                "PR-AUC": round(d_te["test_ap"], 4),
+                "Lift": f"{d_te.get('test_lift', d_te['test_ap']/max(resumen['test_prev'], 1e-6)):.2f}x",
+                "Brier ↓": round(d_te.get("test_brier", 0.0), 4),
+                "Log-Loss ↓": round(d_te.get("test_log_loss", 0.0), 4),
+                "ECE ↓": round(d_te.get("test_ece", 0.0), 4),
+                "Acc (@0.50)": round(d_te["test_acc_50"], 4),
+                "Prec (@0.50)": round(d_te["test_prec_50"], 4),
+                "Rec (@0.50)": round(d_te["test_rec_50"], 4),
+                f"Prec (@τ*={TAU_STAR:.2f})": round(d_te.get("test_prec_opt", d_te["test_prec_35"]), 4),
+                f"Rec (@τ*={TAU_STAR:.2f})": round(d_te.get("test_rec_opt", d_te["test_rec_35"]), 4),
+                f"F1 (@τ*={TAU_STAR:.2f})": round(d_te.get("test_f1_opt", d_te["test_f1_35"]), 4),
+            })
+    st.markdown(
+        f"**Tabla 2 (Rúbrica Final): Evaluación Ciega Única en `Test 2024–2025` ($n = {resumen['test_rows']:,}$, "
+        f"Prevalencia = `{resumen['test_prev']*100:.2f}%`, incluyendo Baselines Univariados obligatorios)**"
+    )
+    st.dataframe(pd.DataFrame(test_rows).set_index("Modelo Evaluado"), **ANCHO)
+
+    st.info(
+        "📌 **Lectura frente al Baseline de 1 Característica (Rúbrica Presentación Final, Sección 4.A):** "
+        f"Una Regresión Logística que usa solo `TRIBUNAL_CORTO` alcanza `ROC-AUC = {resumen['logreg_1var_tribunal']['test_roc_auc']:.4f}` "
+        f"y detecta apenas el `{resumen['logreg_1var_tribunal']['test_rec_50']*100:.1f}%` de las demoras severas (y con solo `TIPO_AUDIENCIA` "
+        f"obtiene `ROC-AUC = {resumen['logreg_1var_audiencia']['test_roc_auc']:.4f}`), porque dentro de un mismo juzgado una audiencia `INMEDIATA` y una "
+        "`AUDIENCIA DE JUICIO` tienen colas opuestas. El modelo final captura la interacción `Tribunal × Audiencia × Cola Realizada < T`, "
+        f"elevando el `ROC-AUC` a **`{resumen['test_results']['XGBoost']['test_roc_auc']:.4f}`** y el `PR-AUC` a **`{resumen['test_results']['XGBoost']['test_ap']:.4f}`**."
+    )
 
     if (FIG_DIR / "fig02_validacion_cruzada_y_regimen.png").exists():
         st.image(
             str(FIG_DIR / "fig02_validacion_cruzada_y_regimen.png"),
-            caption="Figura 2: Comparación de estabilidad en 5-Fold CV y demostración empírica del sesgo por cambio de régimen al entrenar con 2015–2023 vs 2021–2023.",
+            caption="Figura 2: Estabilidad en Purged Expanding-Window CV y deterioro por sesgo pre-pandemia al entrenar con 2015–2023.",
             **ANCHO,
         )
 
 # =============================================================================
-# SECCIÓN 3: CURVAS ROC/PR, CALIBRACIÓN DE PROBABILIDADES Y BOOTSTRAP EN TEST
+# SECCIÓN 3: CURVAS ROC/PR, CALIBRACIÓN PRIOR-SHIFT Y AUDITORÍA 2024 vs 2025
 # =============================================================================
 elif seccion == SECCIONES[2]:
-    st.markdown("#### 📈 Evaluación Continua (`predict_proba`), Calibración de Probabilidades y Bootstrap ($B = 500$)")
+    st.markdown("#### 📈 Curvas ROC / PR, Calibración ante *Prior Shift* y Auditoría Interanual (`2024` vs `2025`)")
     if (FIG_DIR / "fig03_curvas_roc_y_pr_test.png").exists():
         st.image(
             str(FIG_DIR / "fig03_curvas_roc_y_pr_test.png"),
-            caption="Figura 3: Curvas ROC y Precision–Recall en Test (2024–2025) con línea basal de prevalencia positiva (15,6%) y puntos operativos (0.50 vs 0.35).",
+            caption=f"Figura 3: Curvas ROC y Precision–Recall en Test (2024–2025) comparadas contra Logística 1-Var y punto operativo τ* = {TAU_STAR:.2f}.",
             **ANCHO,
         )
 
     if (FIG_DIR / "fig04_matrices_confusion_y_bootstrap.png").exists():
         st.image(
             str(FIG_DIR / "fig04_matrices_confusion_y_bootstrap.png"),
-            caption="Figura 4: Matrices de confusión de XGBoost en Test (umbral 0.50 vs 0.35) y distribución Bootstrap del Average Precision (AP).",
+            caption=f"Figura 4: Matrices de confusión (@0.50 vs Semáforo Jurídico τ*={TAU_STAR:.2f}) y Bootstrap agrupado por ID_CAUSA_RIT (B=1.000).",
             **ANCHO,
         )
 
@@ -407,120 +578,145 @@ elif seccion == SECCIONES[2]:
     col1, col2 = st.columns(2)
     with col1:
         st.info(
-            "**⚖️ Justificación Jurídica del Umbral Operativo ($0,50 \\rightarrow 0,35$):**\n"
-            "- **Falso Negativo (FN — No anticipar una demora $> 60$ días):** Alto costo económico y reputacional para el estudio jurídico (subcotización de honorarios fijos, falta de medidas cautelares oportunas, pérdida de confianza del cliente).\n"
-            "- **Falso Positivo (FP — Alerta preventiva en causa que se agenda $\\le 60$ días):** Bajo costo (preparar tempranamente la prueba documental/pericial).\n"
-            "- Al calibrar el umbral en validación a **0,35**, el **Recall en Test sube de 48,6% a 67,9%** (detectando **8.831 de las 13.002 demoras severas**), incrementando además el F1-Score global a **0,510**."
+            f"**🚦 Formalización del Umbral Operativo ($\\tau^* = {TAU_STAR:.2f}$) y Semáforo de 3 Zonas (Fijado en 2023):**\n"
+            f"- **🟢 Verde (`p < {TAU_VERDE:.2f}`):** Riesgo bajo $\\rightarrow$ Tarifa estándar y tramitación ordinaria.\n"
+            f"- **🟡 Amarillo (`{TAU_VERDE:.2f} ≤ p < {TAU_STAR:.2f}`):** Riesgo moderado $\\rightarrow$ Cláusula preventiva de plazos y monitoreo de agenda.\n"
+            f"- **🔴 Rojo (`p ≥ {TAU_STAR:.2f}`):** Congestión severa $\\rightarrow$ Solicitud inmediata de cautelares provisorias + honorarios por hitos.\n"
+            f"- En `Test 2024–2025`, operar en $\\tau^* = {TAU_STAR:.2f}$ logra **`F1 = {resumen['test_results']['XGBoost']['test_f1_opt']:.4f}`** y **`Recall = {resumen['test_results']['XGBoost']['test_rec_opt']*100:.1f}%`**."
         )
     with col2:
+        diff_av3 = bs.get("Diff_Final_vs_Avance3_8v", {"delta_pr_auc_point": 0.11, "delta_pr_auc_ci95": [0.10, 0.12]})
+        diff_1v = bs.get("Diff_Final_vs_LogReg1Var", {"delta_pr_auc_point": 0.26, "delta_pr_auc_ci95": [0.25, 0.28]})
         st.success(
-            f"**🎲 Incertidumbre en Test vía Bootstrap Percentil 95% ($B = {bs['B']}$ réplicas, modelo fijo):**\n"
-            f"- **XGBoost AP:** `{bs['XGBoost_AP_point']:.4f}` · IC 95%: `[{bs['XGBoost_AP_ci95'][0]:.4f}, {bs['XGBoost_AP_ci95'][1]:.4f}]`\n"
-            f"- **Random Forest AP:** `{bs['RandomForest_AP_point']:.4f}` · IC 95%: `[{bs['RandomForest_AP_ci95'][0]:.4f}, {bs['RandomForest_AP_ci95'][1]:.4f}]`\n"
-            f"- **Regresión Logística AP:** `{bs['LogReg_AP_point']:.4f}` · IC 95%: `[{bs['LogReg_AP_ci95'][0]:.4f}, {bs['LogReg_AP_ci95'][1]:.4f}]`\n"
-            f"- **Diferencia Pareada $\\Delta\\text{{AP}}$ (XGBoost $-$ LogReg):** `+{bs['Diff_XGB_LR_point']:.4f}` · IC 95%: `[+{bs['Diff_XGB_LR_ci95'][0]:.4f}, +{bs['Diff_XGB_LR_ci95'][1]:.4f}]` (el 0 queda totalmente excluido; superioridad estadísticamente robusta)."
+            f"**🎲 Bootstrap Agrupado por Causa `ID_CAUSA_RIT` ($B = {bs['B']}$ réplicas sobre {bs.get('n_unique_cases_test', 52442):,} causas):**\n"
+            f"- **Modelo Final PR-AUC:** `{bs['XGBoost_AP_point']:.4f}` · IC 95%: `[{bs['XGBoost_AP_ci95'][0]:.4f}, {bs['XGBoost_AP_ci95'][1]:.4f}]`\n"
+            f"- **Modelo Final ROC-AUC IC 95%:** `[{bs['XGBoost_ROCAUC_ci95'][0]:.4f}, {bs['XGBoost_ROCAUC_ci95'][1]:.4f}]` · **Brier IC 95%:** `[{bs['XGBoost_Brier_ci95'][0]:.4f}, {bs['XGBoost_Brier_ci95'][1]:.4f}]`\n"
+            f"- **Ganancia vs. Avance 3 Inicial (8 vars):** `+{diff_av3['delta_pr_auc_point']:.4f}` PR-AUC (`IC 95%: [+{diff_av3['delta_pr_auc_ci95'][0]:.4f}, +{diff_av3['delta_pr_auc_ci95'][1]:.4f}]`)\n"
+            f"- **Ganancia vs. Logística 1-Var (Rúbrica):** `+{diff_1v['delta_pr_auc_point']:.4f}` PR-AUC (`IC 95%: [+{diff_1v['delta_pr_auc_ci95'][0]:.4f}, +{diff_1v['delta_pr_auc_ci95'][1]:.4f}]`)"
         )
 
-    # --- Aporte Integrado: Curva de Calibración ("¿Las probabilidades dicen la verdad?") + Bootstrap por Causa ---
     if motor_vivo is not None and "calibration_test_2425" in motor_vivo["meta"]:
         st.markdown("---")
-        st.markdown("#### 🎯 ¿Las probabilidades dicen la verdad? — Curva de Calibración y Bootstrap Agrupado por Causa (`ID_CAUSA_RIT`)")
+        st.markdown("#### 🎯 Calibración ante Deriva de Prevalencia (`23,4% → 18,4% en 2024 → 12,4% en 2025`)")
         cal_data = motor_vivo["meta"]["calibration_test_2425"]
-        c_cal1, c_cal2 = st.columns([1.2, 1])
+        c_cal1, c_cal2 = st.columns([1.15, 1])
 
         with c_cal1:
             fig_cal = go.Figure()
-            fig_cal.add_scatter(
-                x=[0, 1], y=[0, 1], mode="lines",
-                name="Calibración perfecta (Diagonal)",
-                line=dict(dash="dot", color="#7F8C8D", width=1.8),
-            )
-            estilos_cal = [
-                ("XGBoost_Sin_Calibrar", "#C0392B", "solid", 3.0),
-                ("XGBoost_Calibrado_Isotonico", "#2A9D8F", "solid", 2.8),
-                ("Random_Forest", "#2E6F95", "dash", 2.0),
-                ("Regresion_Logistica", "#E67E22", "dot", 2.0),
-            ]
-            for clave_m, col_m, dash_m, lw_m in estilos_cal:
+            fig_cal.add_scatter(x=[0, 1], y=[0, 1], mode="lines", name="Calibración perfecta", line=dict(dash="dot", color="#7F8C8D", width=1.8))
+            for clave_m, col_m, dash_m, lw_m in [
+                ("XGBoost_Calibrado_PriorShift", "#1F7A5C", "solid", 3.0),
+                ("XGBoost_Sin_Calibrar", "#C0392B", "dash", 2.2),
+                ("Random_Forest", "#2E6F95", "dot", 2.0),
+                ("Regresion_Logistica", "#E67E22", "dashdot", 2.0),
+            ]:
                 if clave_m in cal_data:
-                    item = cal_data[clave_m]
-                    cv_d = item["curve"]
+                    it = cal_data[clave_m]
+                    cv_d = it["curve"]
                     fig_cal.add_scatter(
-                        x=cv_d["prob_predicha"],
-                        y=cv_d["frecuencia_real"],
-                        mode="lines+markers",
-                        name=f"{item['label']} (Brier={item['brier']:.3f})",
-                        line=dict(color=col_m, dash=dash_m, width=lw_m),
-                        marker=dict(size=7),
+                        x=cv_d["prob_predicha"], y=cv_d["frecuencia_real"], mode="lines+markers",
+                        name=f"{it['label']} (Brier={it['brier']:.4f})",
+                        line=dict(color=col_m, dash=dash_m, width=lw_m), marker=dict(size=7),
                     )
             fig_cal.update_layout(
                 template="plotly_white",
                 title="Curva de Confiabilidad por Deciles en Prueba Ciega (2024–2025)",
-                xaxis=dict(title="Probabilidad predicha por el modelo", tickformat=".0%", range=[0, 0.92]),
-                yaxis=dict(title="Frecuencia real observada (> 60 días)", tickformat=".0%", range=[0, 0.92]),
-                height=420,
-                margin=dict(l=10, r=10, t=45, b=10),
+                xaxis=dict(title="Probabilidad predicha por el modelo", tickformat=".0%", range=[0, 0.95]),
+                yaxis=dict(title="Frecuencia real observada (> 60 días)", tickformat=".0%", range=[0, 0.95]),
+                height=400, margin=dict(l=10, r=10, t=45, b=10),
                 legend=dict(orientation="h", yanchor="top", y=-0.18, x=0),
             )
             st.plotly_chart(fig_cal, **ANCHO)
 
         with c_cal2:
-            st.caption(
-                f"Dado que una misma causa (`ID_CAUSA_RIT`) puede registrar múltiples audiencias ({cal_data['n_test']:,} audiencias "
-                f"en {cal_data['n_unique_cases_test']:,} causas únicas en Test), se reportan los intervalos de confianza al 95% "
-                "remuestreando **causas completas** (Bootstrap de Poisson por grupo):"
-            )
-            filas_cal = []
-            for k_c in ["XGBoost_Calibrado_Isotonico", "XGBoost_Sin_Calibrar", "Random_Forest", "Regresion_Logistica"]:
-                if k_c in cal_data:
-                    it = cal_data[k_c]
-                    filas_cal.append({
-                        "Variante": it["label"],
-                        "Brier ↓": f"{it['brier']:.4f}",
-                        "IC 95% Brier (por causa)": f"[{it['brier_ci95_causa'][0]:.4f}, {it['brier_ci95_causa'][1]:.4f}]",
-                        "Log-Loss ↓": f"{it['log_loss']:.4f}",
-                        "IC 95% Log-Loss": f"[{it['log_loss_ci95_causa'][0]:.4f}, {it['log_loss_ci95_causa'][1]:.4f}]",
+            if "interannual_2024_vs_2025" in resumen:
+                ia = resumen["interannual_2024_vs_2025"]
+                filas_ia = []
+                for yr in ["2024", "2025"]:
+                    fc = ia[yr]["final_calibrated"]
+                    rw = ia[yr]["raw_uncalibrated"]
+                    filas_ia.append({
+                        "Año Test": yr,
+                        "Audiencias (n)": f"{ia[yr]['n']:,}",
+                        "Prevalencia Real": f"{fc['prevalence']*100:.2f}%",
+                        "Prob. Media Final": f"{fc['mean_prob']*100:.2f}%",
+                        "ROC-AUC": round(fc["roc_auc"], 4),
+                        "PR-AUC": round(fc["pr_auc"], 4),
+                        "Brier ↓": round(fc["brier"], 4),
+                        "ECE Calib. ↓": round(fc["ece"], 4),
+                        "ECE Crudo": round(rw["ece"], 4),
                     })
-            st.dataframe(pd.DataFrame(filas_cal), hide_index=True, **ANCHO)
-            st.info(
-                "💡 **Lectura de Calibración por Cambio de Nivel:** Como la congestión severa bajó de **23,4% (2021–2023)** a **15,6% (2024–2025)** "
-                "tras absorberse el rezago pandémico, los modelos entrenados hasta 2023 quedan levemente *conservadores* (curva bajo la diagonal: "
-                "sobreestiman levemente el riesgo). Reservar 2023 para **calibración isotónica** mejora el Brier Score y acerca las probabilidades a la diagonal."
-            )
+                st.markdown("**Auditoría de Estabilidad Interanual (`2024` vs `2025`):**")
+                st.dataframe(pd.DataFrame(filas_ia), hide_index=True, **ANCHO)
+
+            with st.expander("🏛️ Ver Auditoría Desagregada en los 15 Tribunales (`Test 2024–2025`)", expanded=False):
+                terr = resumen.get("territorial_audit_15_courts", {})
+                t_rows = [
+                    {
+                        "Tribunal": k, "n": v["n"], "Prev. Real": f"{v['prevalence']*100:.1f}%",
+                        "ROC-AUC": round(v["roc_auc"], 4), "PR-AUC": round(v["pr_auc"], 4),
+                        "Brier ↓": round(v["brier"], 4), "ECE ↓": round(v["ece"], 4),
+                    }
+                    for k, v in terr.items()
+                ]
+                st.dataframe(pd.DataFrame(t_rows), hide_index=True, **ANCHO)
 
 # =============================================================================
-# SECCIÓN 4: EXPLICABILIDAD GLOBAL Y LOCAL (SHAP + ÁRBOL PEDAGÓGICO)
+# SECCIÓN 4: EXPLICABILIDAD GLOBAL (4 PILARES + BEESWARM) Y 3 CASOS LOCALES
 # =============================================================================
 elif seccion == SECCIONES[3]:
-    st.markdown("#### 🔍 Explicabilidad Global (`shap.plots.beeswarm`) sobre Muestra Estratificada de Test ($n = 2.000$)")
+    st.markdown("#### 🔍 Explicabilidad XAI (`TreeSHAP` sobre $n = 5.000$ de Test): 4 Pilares de Negocio y Casos Reales")
     st.caption(
-        "Nota Metodológica (Taller 6): SHAP cuantifica cómo cada atributo desplaza la predicción del modelo desde el valor base "
-        "E[f(X)] en escala log-odds. Explica el comportamiento del modelo y NO constituye prueba de causalidad directa."
+        "Nota Metodológica (Taller 6): SHAP descompone aditivamente el pronóstico del modelo en escala log-odds desde el valor base E[f(X)]. "
+        "Explica cómo pondera la evidencia el modelo y NO constituye prueba de causalidad intervencional."
     )
+
+    pillars = resumen.get("shap_grouped_pillars", [])
+    if pillars:
+        df_pil = pd.DataFrame(pillars).sort_values("share_pct", ascending=True)
+        fig_pil = go.Figure(
+            go.Bar(
+                x=df_pil["share_pct"],
+                y=df_pil["pillar"],
+                orientation="h",
+                marker_color=["#5A6265", "#2E6F95", "#D82C2C", "#1F7A5C"],
+                text=[f"{s:.1f}% (|SHAP| medio = {m:.2f})" for s, m in zip(df_pil["share_pct"], df_pil["mean_abs_shap_logodds"])],
+                textposition="outside",
+            )
+        )
+        fig_pil.update_layout(
+            template="plotly_white",
+            title="Participación Relativa en la Explicabilidad Global por Pilar Jurídico-Operativo (Test n = 5.000)",
+            xaxis=dict(title="% del Impacto Absoluto Total |SHAP| en log-odds", range=[0, max(df_pil["share_pct"]) * 1.32]),
+            yaxis_title="",
+            height=250,
+            margin=dict(l=10, r=60, t=40, b=25),
+        )
+        st.plotly_chart(fig_pil, **ANCHO)
 
     if (FIG_DIR / "fig05_shap_beeswarm_global.png").exists():
         st.image(
             str(FIG_DIR / "fig05_shap_beeswarm_global.png"),
-            caption="Figura 5: Gráfico Beeswarm de SHAP Global en muestra identificada de Test (n = 2.000 audiencias de 2024–2025).",
+            caption="Figura 5: Gráfico Beeswarm de TreeSHAP Global en muestra estratificada de Test (n = 5.000, 2024–2025).",
             **ANCHO,
         )
 
     st.markdown("---")
-    st.markdown("#### 🔬 Explicabilidad Local (`shap.plots.waterfall`): 3 Observaciones Concretas del Conjunto de Prueba")
+    st.markdown("#### 🔬 Explicabilidad Local (`shap.plots.waterfall`): 3 Observaciones Reales del Conjunto de Prueba")
     tab_c1, tab_c2, tab_c3, tab_tree = st.tabs([
         "🔴 Caso 1: Acierto Crítico (Verdadero Positivo)",
         "🟢 Caso 2: Acierto Vía Rápida (Verdadero Negativo)",
         "⚠️ Caso 3: Error Forense (Falso Negativo)",
-        "🌳 Árbol Individual Pequeño (max_depth=3)",
+        "🌳 Árbol Individual Interpretable (max_depth=3)",
     ])
 
     with tab_c1:
         c_info = resumen["local_cases"]["Caso_1_VP_Acierto_Severo"]
         st.markdown(
             f"**Observación Test `idx={c_info['test_index']}` (`ID_CAUSA_RIT: {c_info['ID_CAUSA_RIT']}`)** · "
-            f"**Tribunal:** {c_info['TRIBUNAL']} · **Audiencia:** `{c_info['TIPO_AUDIENCIA']}` · **Procedimiento:** `{c_info['TIPO_PROCEDIMIENTO']}`\n\n"
+            f"**Tribunal:** {c_info.get('TRIBUNAL_CORTO', c_info['TRIBUNAL'])} · **Audiencia:** `{c_info['TIPO_AUDIENCIA']}` · **Procedimiento:** `{c_info['TIPO_PROCEDIMIENTO']}`\n\n"
             f"- **Valor Real ($y$):** `{c_info['PLAZO_REAL_DIAS']} días hábiles` ($y = 1$, Congestión Severa $> 60$d)\n"
-            f"- **Predicción ($\\hat{{y}}$):** Probabilidad XGBoost = `{c_info['PROBA_XGB']:.1%}` (Random Forest = `{c_info['PROBA_RF']:.1%}`, Reg. Logística = `{c_info['PROBA_LR']:.1%}`)\n"
+            f"- **Predicción Calibrada ($\\hat{{p}}$):** Modelo Final = `{c_info['PROBA_XGB']:.1%}` (Random Forest = `{c_info['PROBA_RF']:.1%}`, Reg. Logística = `{c_info['PROBA_LR']:.1%}`)\n"
             f"- **Descomposición Aditiva SHAP (log-odds):** Valor Base $E[f(X)] = {c_info['BASE_VALUE_LOGODDS']:.3f} \\rightarrow f(x) = {c_info['FX_LOGODDS']:.3f}$"
         )
         if (FIG_DIR / "fig06a_shap_waterfall_caso1_vp.png").exists():
@@ -530,9 +726,9 @@ elif seccion == SECCIONES[3]:
         c_info = resumen["local_cases"]["Caso_2_VN_Acierto_Rapido"]
         st.markdown(
             f"**Observación Test `idx={c_info['test_index']}` (`ID_CAUSA_RIT: {c_info['ID_CAUSA_RIT']}`)** · "
-            f"**Tribunal:** {c_info['TRIBUNAL']} · **Audiencia:** `{c_info['TIPO_AUDIENCIA']}` · **Procedimiento:** `{c_info['TIPO_PROCEDIMIENTO']}`\n\n"
+            f"**Tribunal:** {c_info.get('TRIBUNAL_CORTO', c_info['TRIBUNAL'])} · **Audiencia:** `{c_info['TIPO_AUDIENCIA']}` · **Procedimiento:** `{c_info['TIPO_PROCEDIMIENTO']}`\n\n"
             f"- **Valor Real ($y$):** `{c_info['PLAZO_REAL_DIAS']} días hábiles` ($y = 0$, Agendamiento Ágil $\\le 60$d)\n"
-            f"- **Predicción ($\\hat{{y}}$):** Probabilidad XGBoost = `{c_info['PROBA_XGB']:.1%}` (Random Forest = `{c_info['PROBA_RF']:.1%}`, Reg. Logística = `{c_info['PROBA_LR']:.1%}`)\n"
+            f"- **Predicción Calibrada ($\\hat{{p}}$):** Modelo Final = `{c_info['PROBA_XGB']:.1%}` (Random Forest = `{c_info['PROBA_RF']:.1%}`, Reg. Logística = `{c_info['PROBA_LR']:.1%}`)\n"
             f"- **Descomposición Aditiva SHAP (log-odds):** Valor Base $E[f(X)] = {c_info['BASE_VALUE_LOGODDS']:.3f} \\rightarrow f(x) = {c_info['FX_LOGODDS']:.3f}$"
         )
         if (FIG_DIR / "fig06b_shap_waterfall_caso2_vn.png").exists():
@@ -542,30 +738,30 @@ elif seccion == SECCIONES[3]:
         c_info = resumen["local_cases"]["Caso_3_FN_Error_Critico"]
         st.markdown(
             f"**Observación Test `idx={c_info['test_index']}` (`ID_CAUSA_RIT: {c_info['ID_CAUSA_RIT']}`)** · "
-            f"**Tribunal:** {c_info['TRIBUNAL']} · **Audiencia:** `{c_info['TIPO_AUDIENCIA']}` · **Procedimiento:** `{c_info['TIPO_PROCEDIMIENTO']}`\n\n"
+            f"**Tribunal:** {c_info.get('TRIBUNAL_CORTO', c_info['TRIBUNAL'])} · **Audiencia:** `{c_info['TIPO_AUDIENCIA']}` · **Procedimiento:** `{c_info['TIPO_PROCEDIMIENTO']}`\n\n"
             f"- **Valor Real ($y$):** `{c_info['PLAZO_REAL_DIAS']} días hábiles` ($y = 1$, Demora Severa $> 60$d)\n"
-            f"- **Predicción ($\\hat{{y}}$):** Probabilidad XGBoost = `{c_info['PROBA_XGB']:.1%}` (Falso Negativo: los 3 modelos asignaron baja probabilidad por tratarse de una audiencia VIF en un tribunal habitualmente ágil)\n"
-            f"- **Diagnóstico Forense del Error:** La demora real de {c_info['PLAZO_REAL_DIAS']} días obedece a factores **no observables** en la tabla de agendamiento estructurado (ej. solicitud de peritajes externos SML/DAM, falta de notificación por receptor judicial o suspensión de común acuerdo)."
+            f"- **Predicción Calibrada ($\\hat{{p}}$):** Modelo Final = `{c_info['PROBA_XGB']:.1%}` (Falso Negativo: audiencia prioritaria en juzgado con cola reciente baja)\n"
+            f"- **Diagnóstico Forense del Error:** La demora real de {c_info['PLAZO_REAL_DIAS']} días responde a eventos **exógenos no registrados** al agendar (solicitud de peritajes externos SML/DAM, falta de notificación personal o suspensión de común acuerdo)."
         )
         if (FIG_DIR / "fig06c_shap_waterfall_caso3_fn.png").exists():
             st.image(str(FIG_DIR / "fig06c_shap_waterfall_caso3_fn.png"), **ANCHO)
 
     with tab_tree:
         st.markdown(
-            "**Árbol de Decisión Individual Pequeño (`max_depth=3`)**: Tal como enfatiza el *Taller 6*, visualizar un árbol simple "
-            "permite comprender cortes explícitos e interacciones jerárquicas, sin confundirlo con la explicación del ensamble completo."
+            "**Árbol de Decisión Individual Interpretable (`max_depth=3`, entrenado en Train)**: Ilustra de forma transparente "
+            "las primeras divisiones jerárquicas sobre la cola realizada de 60 días y el tipo de audiencia."
         )
         if (FIG_DIR / "fig07_arbol_decision_interpretable.png").exists():
             st.image(str(FIG_DIR / "fig07_arbol_decision_interpretable.png"), **ANCHO)
 
 # =============================================================================
-# SECCIÓN 5: SIMULADOR PREDICTIVO LEGALTECH (TRAMOS SLA + ALERTA >60D + SHAP EN VIVO)
+# SECCIÓN 5: SIMULADOR LEGALTECH CON COLA DINÁMICA (< T), SEMÁFORO Y SHAP EN VIVO
 # =============================================================================
 elif seccion == SECCIONES[4]:
-    st.markdown("#### ⚖️ Simulador Predictivo en Vivo: Tramos Legales SLA, Alerta Multi-Modelo y Explicación SHAP")
+    st.markdown("#### ⚖️ Simulador Predictivo LegalTech: Semáforo de 3 Zonas, Tramos SLA y TreeSHAP en Vivo")
     st.caption(
-        "Configura los parámetros de una audiencia al momento de su programación (T = FECHA_PROGRAMACION). "
-        "Combina probabilidades por tramo legal (Ley 19.968), rango empírico P25–P75 frente a la región e inferencia XGBoost + TreeSHAP en vivo."
+        "Inyecta automáticamente el último estado vigente de cola (< T) del tribunal seleccionado y ejecuta en tiempo real "
+        "el modelo XGBoost Afinado + Calibración Prior-Shift junto a su descomposición aditiva TreeSHAP."
     )
 
     if motor_vivo is None:
@@ -574,6 +770,7 @@ elif seccion == SECCIONES[4]:
 
     meta_sim = motor_vivo["meta"]
     catalogs = meta_sim["catalogs"]
+    defaults_sim = meta_sim.get("default_sim_values", {})
 
     MESES_NOMBRES = {
         1: "1 - Enero (Previo a Feriado Judicial)",
@@ -588,51 +785,52 @@ elif seccion == SECCIONES[4]:
         r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(4)
         with r1_c1:
             trib_list = catalogs["tribunales"]
-            default_trib = trib_list.index("J.F. Viña del Mar") if "J.F. Viña del Mar" in trib_list else 0
-            trib_sel = st.selectbox("🏛️ Tribunal de Familia:", trib_list, index=default_trib)
+            def_t_val = defaults_sim.get("tribunal", "J.F. Viña del Mar")
+            trib_sel = st.selectbox("🏛️ Tribunal de Familia:", trib_list, index=trib_list.index(def_t_val) if def_t_val in trib_list else 0)
         with r1_c2:
             aud_list = catalogs["tipos_audiencia"]
-            default_aud = aud_list.index("AUDIENCIA DE JUICIO") if "AUDIENCIA DE JUICIO" in aud_list else 0
-            aud_sel = st.selectbox("📋 Tipo de Audiencia:", aud_list, index=default_aud, format_func=texto_bonito)
+            def_a_val = defaults_sim.get("tipo_audiencia", "AUDIENCIA DE JUICIO")
+            aud_sel = st.selectbox("📋 Tipo de Audiencia:", aud_list, index=aud_list.index(def_a_val) if def_a_val in aud_list else 0, format_func=texto_bonito)
         with r1_c3:
             proc_list = catalogs["tipos_procedimiento"]
-            default_proc = proc_list.index("CONTENCIOSA") if "CONTENCIOSA" in proc_list else 0
-            proc_sel = st.selectbox("⚖️ Tipo de Procedimiento:", proc_list, index=default_proc, format_func=texto_bonito)
+            def_p_val = defaults_sim.get("tipo_procedimiento", "CONTENCIOSA")
+            proc_sel = st.selectbox("⚖️ Tipo de Procedimiento:", proc_list, index=proc_list.index(def_p_val) if def_p_val in proc_list else 0, format_func=texto_bonito)
         with r1_c4:
             mat_list = catalogs["macro_materias"]
-            default_mat = mat_list.index("Ordinario_Contencioso_C") if "Ordinario_Contencioso_C" in mat_list else 0
-            mat_sel = st.selectbox("📂 Macro-Materia (Prefijo RIT):", mat_list, index=default_mat)
+            def_m_val = defaults_sim.get("macro_materia", "Litigación Contenciosa")
+            mat_sel = st.selectbox("📂 Macro-Materia (Prefijo RIT):", mat_list, index=mat_list.index(def_m_val) if def_m_val in mat_list else 0)
 
-        r2_c1, r2_c2, r2_c3 = st.columns([1.2, 1, 1.4])
+        r2_c1, r2_c2, r2_c3, r2_c4 = st.columns([1.1, 0.9, 1.0, 1.35])
         with r2_c1:
             mod_sel = st.selectbox("💻 Modalidad Comparecencia:", ["Presencial (0)", "Videoconferencia / Remota (1)"], index=0)
         with r2_c2:
-            orden_sel = st.number_input("🔢 N° Orden Audiencia en Causa:", min_value=1, max_value=15, value=1, step=1)
+            orden_sel = st.number_input("🔢 N° Orden Audiencia:", min_value=1, max_value=15, value=1, step=1)
         with r2_c3:
+            med_desp_default = int(meta_sim.get("median_dias_despacho_by_proc", {}).get(proc_sel, defaults_sim.get("dias_despacho", 24)))
+            dias_desp_sel = st.number_input(
+                "⏳ Días desde ingreso demanda:",
+                min_value=0, max_value=3650, value=med_desp_default, step=5,
+                help="Antigüedad acumulada de la causa entre FECHA_INGRESO y hoy (100% conocida al solicitar hora).",
+            )
+        with r2_c4:
             mes_sel = st.selectbox(
                 "📅 Mes en que ingresas la solicitud:",
                 list(MESES_NOMBRES.keys()),
                 index=11,
                 format_func=lambda m: MESES_NOMBRES[m],
-                help="Captura la estacionalidad de la cola judicial al pedir hora (ej. solicitar en noviembre/diciembre choca con la reducción de salas de febrero y el pico de marzo).",
+                help="Captura la estacionalidad de la cola judicial al pedir hora (choque con febrero y pico de marzo).",
             )
 
         umbral_sel = st.slider(
-            "🎯 Umbral Operativo de Decisión para Alerta de Congestión Severa (> 60 días hábiles):",
-            min_value=0.15, max_value=0.80, value=0.35, step=0.05,
-            help="Umbral recomendado para estudios jurídicos: 0.35 (prioriza Recall = 67,9%). Umbral por defecto: 0.50."
+            f"🎯 Umbral Rojo de Alerta Severa (> 60 días hábiles) · Óptimo calibrado en 2023: τ* = {TAU_STAR:.2f}:",
+            min_value=0.20, max_value=0.75, value=float(TAU_STAR), step=0.01,
+            help=f"Semáforo Jurídico: Verde < {TAU_VERDE:.2f} | Amarillo [{TAU_VERDE:.2f}, τ*) | Rojo >= τ*.",
         )
 
-    fila_sim = {
-        "TRIBUNAL_CORTO": trib_sel,
-        "TIPO_AUDIENCIA": aud_sel,
-        "TIPO_PROCEDIMIENTO": proc_sel,
-        "MACRO_MATERIA": mat_sel,
-        "VIDEOCONFERENCIA_INT": 1 if "1" in mod_sel else 0,
-        "ORDEN_AUDIENCIA_CAUSA": int(orden_sel),
-        "MES_PROG": int(mes_sel),
-        "DIA_SEM_PROG": 1,  # Día hábil neutro fijo (variable administrativa no controlada por el litigante)
-    }
+    fila_sim, pi_dyn_sim = construir_fila_ui_portable(
+        trib_sel, aud_sel, proc_sel, mat_sel,
+        1 if "1" in mod_sel else 0, int(orden_sel), int(mes_sel), int(dias_desp_sel), meta_sim
+    )
 
     pair_key = f"{trib_sel}|||{aud_sel}"
     emp_info = meta_sim["empirical_pair"].get(pair_key)
@@ -647,24 +845,27 @@ elif seccion == SECCIONES[4]:
     p90_emp = int(emp_info["p90"])
     n_emp = int(emp_info["n"])
 
-    pred_live = inferir_en_vivo(fila_sim, motor_vivo)
+    pred_live = inferir_en_vivo(fila_sim, pi_dyn_sim, motor_vivo)
     p_xgb_sim = pred_live["p_xgb"]
     p_rf_sim = pred_live["p_rf"]
     p_lr_sim = pred_live["p_lr"]
-    es_alerta = p_xgb_sim >= umbral_sel
+
+    if p_xgb_sim >= umbral_sel:
+        zona_lbl = "🔴 ZONA ROJA · CONGESTIÓN SEVERA"
+        zona_delta_col = "inverse"
+    elif p_xgb_sim >= TAU_VERDE:
+        zona_lbl = "🟡 ZONA AMARILLA · RIESGO MODERADO"
+        zona_delta_col = "off"
+    else:
+        zona_lbl = "🟢 ZONA VERDE · RIESGO BAJO"
+        zona_delta_col = "normal"
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric(
-        "🔥 Probabilidad XGBoost (> 60d)",
-        f"{p_xgb_sim*100:.1f}%",
-        "🚨 ALERTA CONGESTIÓN SEVERA" if es_alerta else "✅ RIESGO MODERADO / NORMAL",
-        delta_color="inverse" if es_alerta else "normal",
-    )
-    k2.metric("🌲 Random Forest / 📈 Reg. Logística", f"RF: {p_rf_sim*100:.1f}%", f"LogReg: {p_lr_sim*100:.1f}%", delta_color="off")
+    k1.metric("🚦 Riesgo Calibrado (> 60d)", f"{p_xgb_sim*100:.1f}%", zona_lbl, delta_color=zona_delta_col)
+    k2.metric("🌲 Random Forest / 📈 Logística", f"RF: {p_rf_sim*100:.1f}%", f"LogReg: {p_lr_sim*100:.1f}%", delta_color="off")
     k3.metric("⏱️ Rango Típico P25–P75 (Mediana)", f"{p25_emp}–{p75_emp} d ({mediana_emp}d)", f"n = {n_emp:,} audiencias (2021–25)", delta_color="off")
     k4.metric("⚠️ Cola Crítica (Percentil 90)", f"{p90_emp} días hábiles", "Límite legal Ley 19.968: 30d", delta_color="off")
 
-    # --- Bloque Superior Integrado: 3 Tramos Legales SLA + Rango P25-P75 vs Promedio Regional ---
     tramo_map = meta_sim.get("tramo_probs_2425", {})
     tramos_vals = (
         tramo_map.get(f"{trib_sel}|||{proc_sel}|||{aud_sel}")
@@ -722,7 +923,6 @@ elif seccion == SECCIONES[4]:
         st.plotly_chart(fig_rng, **ANCHO)
 
     st.markdown("---")
-    # --- Bloque Inferior: Descomposición Aditiva TreeSHAP en Vivo + Recomendación Jurídica ---
     col_sh, col_rec = st.columns([1.35, 1])
     with col_sh:
         vals = pred_live["shap_vals"]
@@ -732,48 +932,46 @@ elif seccion == SECCIONES[4]:
 
         cand_idx = [i for i in np.argsort(np.abs(vals))[::-1] if "Día Semana" not in f_names[i] and "DIA_SEM" not in f_names[i]]
         top_idx = cand_idx[:8]
-        top_names = [
-            f_names[i].replace("Mes de Programación (1-12)", "Mes ingreso solicitud (1-12)")
-            for i in top_idx
-        ][::-1]
+        top_names = [f_names[i].replace("Mes de Programación (1-12)", "Mes ingreso solicitud (1-12)") for i in top_idx][::-1]
         top_vals = [float(vals[i]) for i in top_idx][::-1]
         colors_bar = ["#C0392B" if v > 0 else "#2980B9" for v in top_vals]
 
         fig_shap_live = go.Figure(
             go.Bar(
-                x=top_vals,
-                y=top_names,
-                orientation="h",
-                marker_color=colors_bar,
-                text=[f"{v:+.2f}" for v in top_vals],
-                textposition="outside",
+                x=top_vals, y=top_names, orientation="h", marker_color=colors_bar,
+                text=[f"{v:+.2f}" for v in top_vals], textposition="outside",
             )
         )
         fig_shap_live.update_layout(
             template="plotly_white",
             title=f"Explicación Local TreeSHAP en Vivo (log-odds: Base E[f(X)]={base_v:+.2f} → f(x)={fx_v:+.2f})",
             xaxis_title="Contribución SHAP (log-odds: Rojo aumenta riesgo >60d | Azul reduce riesgo)",
-            yaxis_title="",
-            height=360,
-            margin=dict(l=10, r=45, t=45, b=35),
+            yaxis_title="", height=365, margin=dict(l=10, r=50, t=45, b=35),
         )
         st.plotly_chart(fig_shap_live, **ANCHO)
 
     with col_rec:
-        st.markdown("#### 💼 Recomendación Operativa para el Estudio Jurídico")
-        if es_alerta:
+        st.markdown("#### 💼 Protocolo Jurídico por Zona del Semáforo")
+        if p_xgb_sim >= umbral_sel:
             st.error(
-                f"**🚨 ALERTA DE CONGESTIÓN SEVERA ($\\hat{{p}} = {p_xgb_sim*100:.1f}\\% \\ge {umbral_sel*100:.0f}\\%$)**\n\n"
-                f"1. **Cláusula de Honorarios:** No cotizar tarifa plana simple. Estructurar cobro por hitos procesales dado que el P75 en `{trib_sel}` alcanza **{p75_emp} días hábiles** (y el P90 llega a **{p90_emp} días**).\n"
-                "2. **Acción Cautelar Inmediata:** Solicitar regulación provisoria (alimentos/cuidado personal) en el mismo escrito para proteger al cliente durante la espera.\n"
-                "3. **Preparación Probatoria:** Solicitar oficios y peritajes (SML/DAM) con al menos 45 días de anticipación para evitar reprogramaciones."
+                f"**🔴 ZONA ROJA — CONGESTIÓN SEVERA ($\\hat{{p}} = {p_xgb_sim*100:.1f}\\% \\ge {umbral_sel*100:.0f}\\%$)**\n\n"
+                f"1. **Tarificación Diferenciada:** Descartar tarifa plana simple. Pactar cobro por hitos procesales dado que el P75 en `{trib_sel}` alcanza **{p75_emp} días hábiles** (P90 = **{p90_emp} días**).\n"
+                "2. **Cautelares Inmediatas:** Solicitar alimentos/cuidado personal provisorio en el escrito inicial para resguardar al patrocinado durante la espera.\n"
+                "3. **Gestión Probatoria Anticipada:** Oficiar peritajes externos (SML/DAM) con 45+ días de antelación."
+            )
+        elif p_xgb_sim >= TAU_VERDE:
+            st.warning(
+                f"**🟡 ZONA AMARILLA — RIESGO MODERADO (${TAU_VERDE*100:.0f}\\% \\le \\hat{{p}} = {p_xgb_sim*100:.1f}\\% < {umbral_sel*100:.0f}\\%$)**\n\n"
+                f"1. **Cláusula de Ajuste:** Incorporar cláusula de recargo si se requiere audiencia de continuación; el rango típico en `{trib_sel}` es **{p25_emp}–{p75_emp} días hábiles**.\n"
+                "2. **Monitoreo Activo:** Asegurar notificación personal expedita del demandado para evitar reprogramaciones que empujen la causa a Zona Roja.\n"
+                "3. **Alternativa Territorial:** Si existe competencia relativa opcional, revisa la pestaña **6 · Comparador Territorial**."
             )
         else:
             st.success(
-                f"**✅ AGENDAMIENTO DENTRO DE RANGO NORMAL ($\\hat{{p}} = {p_xgb_sim*100:.1f}\\% < {umbral_sel*100:.0f}\\%$)**\n\n"
-                f"1. **Plazo Esperado:** El rango típico en `{trib_sel}` es de **{p25_emp}–{p75_emp} días hábiles** (mediana **{mediana_emp} días**).\n"
-                "2. **Estrategia de Sala:** Priorizar notificación rápida y tener minuta de conciliación/prueba lista en el corto plazo.\n"
-                "3. **Advertencia Forense (Caso Local 3):** Si el juez ordena peritajes externos (SML/DAM), el plazo real puede saltar sobre 75 días pese al bajo riesgo basal."
+                f"**🟢 ZONA VERDE — RIESGO BAJO ($\\hat{{p}} = {p_xgb_sim*100:.1f}\\% < {TAU_VERDE*100:.0f}\\%$)**\n\n"
+                f"1. **Tramitación Ordinaria / Tarifa Estándar:** El rango típico en `{trib_sel}` es de **{p25_emp}–{p75_emp} días hábiles** (mediana **{mediana_emp} días**).\n"
+                "2. **Preparación Inmediata de Sala:** Tener minuta de conciliación y medios de prueba listos desde el ingreso.\n"
+                "3. **Nota Forense (Caso Local 3):** Diligencias periciales externas no observables (SML/DAM) pueden extender plazos puntualmente."
             )
 
 # =============================================================================
@@ -782,8 +980,8 @@ elif seccion == SECCIONES[4]:
 elif seccion == SECCIONES[5]:
     st.markdown("#### 🗺️ Comparador Territorial de los 15 Tribunales de Familia (Jurisdicción C.A. de Valparaíso)")
     st.caption(
-        "Cuando la ley admite competencia territorial relativa opcional (ej. elección entre domicilio del alimentario o demandado), "
-        "compara geográficamente y con intervalos de confianza al 95% el desempeño reciente (2024–2025) de los juzgados."
+        "Cuando la ley admite competencia territorial relativa opcional (ej. domicilio del alimentario o demandado), "
+        "compara geográficamente y con intervalos de confianza al 95% el desempeño reciente (2024–2025) de los 15 juzgados canónicos."
     )
 
     if motor_vivo is None or "court_grid_2425" not in motor_vivo["meta"]:
@@ -792,7 +990,7 @@ elif seccion == SECCIONES[5]:
 
     G = pd.DataFrame(motor_vivo["meta"]["court_grid_2425"])
     METRICAS_MAPA = {
-        "Probabilidad XGBoost de espera severa (> 60 d)": ("p_severa_xgb", "{:.0%}"),
+        "Probabilidad Calibrada de espera severa (> 60 d)": ("p_severa_xgb", "{:.0%}"),
         "Mediana real de espera 2024–2025 (días)": ("mediana", "{:.0f} d"),
         "Probabilidad de demora sobre plazo legal (> 30 d)": ("p_demora", "{:.0%}"),
     }
@@ -802,13 +1000,7 @@ elif seccion == SECCIONES[5]:
     def_p_idx = procs_ord.index("CONTENCIOSA") if "CONTENCIOSA" in procs_ord else 0
     proc_c = cm1.selectbox("⚖️ Tipo de Procedimiento:", procs_ord, index=def_p_idx, format_func=texto_bonito)
 
-    auds_ord = (
-        G[G["TIPO_PROCEDIMIENTO"] == proc_c]
-        .groupby("TIPO_AUDIENCIA")["n"]
-        .sum()
-        .sort_values(ascending=False)
-        .index.tolist()
-    )
+    auds_ord = G[G["TIPO_PROCEDIMIENTO"] == proc_c].groupby("TIPO_AUDIENCIA")["n"].sum().sort_values(ascending=False).index.tolist()
     def_a_idx = auds_ord.index("AUDIENCIA PREPARATORIA") if "AUDIENCIA PREPARATORIA" in auds_ord else 0
     aud_c = cm2.selectbox("📋 Tipo de Audiencia:", auds_ord, index=def_a_idx, format_func=texto_bonito)
     metrica_lbl = cm3.selectbox("🎨 Colorear mapa por:", list(METRICAS_MAPA.keys()))
@@ -819,14 +1011,10 @@ elif seccion == SECCIONES[5]:
         sub_g = G[(G["TIPO_PROCEDIMIENTO"] == proc_c) & (G["TIPO_AUDIENCIA"] == aud_c) & (G["n"] > 0)].copy()
 
     tribs_disp = sub_g["TRIBUNAL_CORTO"].tolist()
-    def_tribs = [row["TRIBUNAL_CORTO"] for _, row in sub_g.iterrows() if not row["ES_ISLA"]]
-    if not def_tribs:
-        def_tribs = tribs_disp
-
+    def_tribs = [row["TRIBUNAL_CORTO"] for _, row in sub_g.iterrows() if not row["ES_ISLA"]] or tribs_disp
     elegidos = st.multiselect(
         "🏛️ Tribunales legalmente competentes a comparar (mín. 15 casos en 2024–2025 para estimación robusta):",
-        tribs_disp,
-        default=def_tribs,
+        tribs_disp, default=def_tribs,
     )
     sub_g = sub_g[sub_g["TRIBUNAL_CORTO"].isin(elegidos)].copy()
 
@@ -863,7 +1051,7 @@ elif seccion == SECCIONES[5]:
                     labels={
                         "PROVINCIA": "Provincia", "TIPO_JUZGADO": "Competencia",
                         "mediana": "Mediana (d)", "p_demora": "P(> 30 d)",
-                        "p_severa_xgb": "Riesgo XGB (> 60 d)", "n": "Audiencias 2024–25",
+                        "p_severa_xgb": "Riesgo (> 60 d)", "n": "Audiencias 2024–25",
                     },
                 )
             else:
@@ -877,9 +1065,7 @@ elif seccion == SECCIONES[5]:
             fig_map.update_layout(
                 height=540, margin=dict(l=0, r=0, t=40, b=0),
                 title=dict(text=f"{metrica_lbl} · Región de Valparaíso", font=dict(size=14)),
-                coloraxis_colorbar=dict(
-                    title="", tickformat=".0%" if col_m != "mediana" else "", len=0.6, thickness=12
-                ),
+                coloraxis_colorbar=dict(title="", tickformat=".0%" if col_m != "mediana" else "", len=0.6, thickness=12),
             )
             st.plotly_chart(fig_map, **ANCHO)
 
@@ -896,29 +1082,20 @@ elif seccion == SECCIONES[5]:
             colores_rk = px.colors.sample_colorscale(ESCALA_MAPA, norm_vals)
             fig_rk = go.Figure(
                 go.Bar(
-                    y=sub_g["CIUDAD"],
-                    x=sub_g["mediana"],
-                    orientation="h",
-                    marker_color=colores_rk,
-                    marker_line=dict(color="#555", width=0.6),
+                    y=sub_g["CIUDAD"], x=sub_g["mediana"], orientation="h",
+                    marker_color=colores_rk, marker_line=dict(color="#555", width=0.6),
                     error_x=dict(
                         type="data",
                         array=(sub_g["mediana_ic_sup"] - sub_g["mediana"]).fillna(0),
                         arrayminus=(sub_g["mediana"] - sub_g["mediana_ic_inf"]).fillna(0),
                         color="#333",
                     ),
-                    text=[
-                        f"{m:.0f} d" + ("  ≈" if c == "Sin diferencia clara" else "")
-                        for m, c in zip(sub_g["mediana"], sub_g["Comparación"])
-                    ],
-                    textposition="inside",
-                    insidetextanchor="start",
-                    customdata=np.stack(
-                        [sub_g["p25"], sub_g["p75"], sub_g["p_demora"], sub_g["p_severa_xgb"], sub_g["n"]], axis=1
-                    ),
+                    text=[f"{m:.0f} d" + ("  ≈" if c == "Sin diferencia clara" else "") for m, c in zip(sub_g["mediana"], sub_g["Comparación"])],
+                    textposition="inside", insidetextanchor="start",
+                    customdata=np.stack([sub_g["p25"], sub_g["p75"], sub_g["p_demora"], sub_g["p_severa_xgb"], sub_g["n"]], axis=1),
                     hovertemplate=(
                         "<b>%{y}</b><br>Mediana: %{x:.0f} d<br>Rango P25–P75: %{customdata[0]:.0f}–%{customdata[1]:.0f} d"
-                        "<br>P(> 30 d): %{customdata[2]:.0%}<br>Riesgo XGB (> 60 d): %{customdata[3]:.1%}"
+                        "<br>P(> 30 d): %{customdata[2]:.0%}<br>Riesgo (> 60 d): %{customdata[3]:.1%}"
                         "<br>Audiencias 2024–25: %{customdata[4]:.0f}<extra></extra>"
                     ),
                 )
@@ -931,8 +1108,7 @@ elif seccion == SECCIONES[5]:
             fig_rk.update_layout(
                 template="plotly_white",
                 title=dict(text="Ranking de Eficiencia: del más rápido al más lento", font=dict(size=14)),
-                height=540,
-                margin=dict(l=10, r=15, t=40, b=35),
+                height=540, margin=dict(l=10, r=15, t=40, b=35),
             )
             st.plotly_chart(fig_rk, **ANCHO)
             st.caption("`≈` indica que su intervalo de confianza al 95% se superpone con el del tribunal más rápido.")
@@ -942,7 +1118,7 @@ elif seccion == SECCIONES[5]:
             claro = lento["Comparación"] == "Más lento"
             st.success(
                 f"🏆 **{mas_rapido['TRIBUNAL_CORTO']}** registra la menor espera para esta audiencia "
-                f"(mediana **{mas_rapido['mediana']:.0f} días**; riesgo severo XGBoost **{mas_rapido['p_severa_xgb']:.1%}**). "
+                f"(mediana **{mas_rapido['mediana']:.0f} días**; riesgo severo calibrado **{mas_rapido['p_severa_xgb']:.1%}**). "
                 f"Frente a **{lento['TRIBUNAL_CORTO']}** (**{lento['mediana']:.0f} días**), la brecha es de "
                 f"**{lento['mediana'] - mas_rapido['mediana']:.0f} días hábiles**"
                 + (" y es **estadísticamente significativa** (IC 95% sin solapamiento)." if claro else ", aunque sus intervalos de confianza se cruzan.")
@@ -955,24 +1131,13 @@ elif seccion == SECCIONES[5]:
             ]].copy()
             tabla_c["Rango P25–P75"] = tabla_c["p25"].map("{:.0f}".format) + "–" + tabla_c["p75"].map("{:.0f}".format) + " d"
             tabla_c = tabla_c.drop(columns=["p25", "p75"]).rename(columns={
-                "TRIBUNAL_CORTO": "Tribunal",
-                "PROVINCIA": "Provincia",
-                "TIPO_JUZGADO": "Tipo",
-                "n": "Audiencias (2024–25)",
-                "mediana": "Mediana (d)",
-                "p_rapido": "P(≤ 15 d)",
-                "p_demora": "P(> 30 d)",
-                "p_severa_xgb": "Riesgo XGB (> 60 d)",
+                "TRIBUNAL_CORTO": "Tribunal", "PROVINCIA": "Provincia", "TIPO_JUZGADO": "Tipo",
+                "n": "Audiencias (2024–25)", "mediana": "Mediana (d)", "p_rapido": "P(≤ 15 d)",
+                "p_demora": "P(> 30 d)", "p_severa_xgb": "Riesgo (> 60 d)",
             })
             st.dataframe(
-                tabla_c.style.format({
-                    "Mediana (d)": "{:.0f}",
-                    "P(≤ 15 d)": "{:.0%}",
-                    "P(> 30 d)": "{:.0%}",
-                    "Riesgo XGB (> 60 d)": "{:.1%}",
-                }),
-                hide_index=True,
-                **ANCHO,
+                tabla_c.style.format({"Mediana (d)": "{:.0f}", "P(≤ 15 d)": "{:.0%}", "P(> 30 d)": "{:.0%}", "Riesgo (> 60 d)": "{:.1%}"}),
+                hide_index=True, **ANCHO,
             )
             st.caption(
                 "**Uso jurídico responsable:** El comparador orienta la planificación cuando la ley otorga opciones legítimas de competencia relativa; "

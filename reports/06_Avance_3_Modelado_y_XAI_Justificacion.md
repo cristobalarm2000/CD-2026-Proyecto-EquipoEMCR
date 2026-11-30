@@ -47,43 +47,46 @@ Actuando como especialista en Ciencia de Datos y consultor estratégico para est
 
 ---
 
-## 3. Resultados de Validación Cruzada, Rendimiento en Test, Umbral y Bootstrap
+## 3. Resultados de Validación Cruzada Temporal Purgada, Rendimiento en Test, Calibración y Bootstrap (Sincronizados con `avance3_metrics_summary.json`)
 
-### 3.1 Estabilidad en Validación Cruzada Estratificada (5-Fold `StratifiedKFold` en Train 2021–2023, $n = 130.057$)
+> **Nota de Sincronización Maestra:** Todas las cifras siguientes provienen exactamente de [`reports/figures_avance3/avance3_metrics_summary.json`](figures_avance3/avance3_metrics_summary.json) (detalle completo del afinamiento causal en [`reports/08_Resultados_Afinamiento_Final_ML.md`](08_Resultados_Afinamiento_Final_ML.md)).
 
-Siguiendo estrictamente el flujo de **Taller 6 (`1. Separar Test -> 2. Validar en Train con CV -> 3. Evaluar en Test`)**, encapsulamos el preprocesamiento (`ColumnTransformer`: `OneHotEncoder(handle_unknown='ignore')` + `StandardScaler()`) dentro de un `Pipeline` para que se ajuste exclusivamente sobre los folds de entrenamiento:
+### 3.1 Estabilidad en Validación Temporal Expansiva con Purga (`Purged Expanding-Window CV`, 3 folds en Train `2021–2023`, $n = 130.057$, purga $\ge 60$ días hábiles L–S)
 
-| Modelo / Algoritmo | ROC-AUC Medio ($M_{CV}$) | Desv. Est. ROC-AUC ($s_{CV}$, `ddof=1`) | Average Precision Media ($M_{CV}$) | Desv. Est. AP ($s_{CV}$, `ddof=1`) | Recall Medio (@0,50) | F1 Medio (@0,50) |
+| Modelo / Algoritmo | ROC-AUC Medio ($M_{CV}$) | Desv. Est. ROC-AUC ($s_{CV}$) | PR-AUC Media ($M_{CV}$) | Desv. Est. AP ($s_{CV}$) | Log-Loss Medio ↓ | F1 Medio (@0,50) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **0. Dummy Basal (`most_frequent`)** | 0,5000 | 0,0000 | 0,2343 | 0,0000 | 0,0000 | 0,0000 |
-| **1. Regresión Logística (`Pipeline`)** | 0,8286 | 0,0035 | 0,5775 | 0,0048 | 0,4683 | 0,5364 |
-| **2. Random Forest (`Pipeline`)** | 0,8705 | 0,0024 | 0,6659 | 0,0037 | 0,4733 | 0,5794 |
-| **3. CatBoost (`Pipeline`)** | 0,8834 | 0,0023 | 0,6860 | 0,0055 | 0,5692 | 0,6236 |
-| **4. XGBoost (`Pipeline`)** | **0,8829** | **0,0020** | **0,6857** | **0,0040** | **0,5679** | **0,6226** |
-
-- **Interpretación de Estabilidad (Taller 6):** La desviación estándar entre folds es extraordinariamente baja ($s_{CV} \le 0,0055$ en AP y $\le 0,0035$ en ROC-AUC), y la ventaja de los ensambles de árboles sobre la Regresión Logística ($+0,108$ puntos de AP en CV) supera en más de **20 veces** la desviación estándar entre folds, confirmando una superioridad real y no atribuible al azar de la partición.
+| **0. Dummy Basal (`most_frequent`)** | 0,5000 | 0,0000 | 0,2223 | 0,0242 | 0,5311 | 0,0000 |
+| **1a. Logística 1-Var (`TRIBUNAL_CORTO`)** | 0,7360 | 0,0078 | 0,4647 | 0,0292 | 0,4671 | 0,2424 |
+| **1b. Logística 1-Var (`TIPO_AUDIENCIA`)** | 0,6623 | 0,0153 | 0,3651 | 0,0133 | 0,4852 | 0,2875 |
+| **2. Regresión Logística (Splines + Interacción)** | 0,8707 | 0,0040 | 0,6577 | 0,0250 | 0,3804 | 0,6044 |
+| **3. Random Forest Afinado** | 0,8741 | 0,0130 | 0,6813 | 0,0309 | 0,3688 | 0,6156 |
+| **4. LightGBM Afinado** | 0,8746 | 0,0209 | 0,6668 | 0,0500 | 0,3660 | 0,6168 |
+| **5. CatBoost Afinado** | 0,8773 | 0,0156 | 0,6770 | 0,0378 | 0,3642 | 0,6208 |
+| **6. XGBoost Afinado** | **0,8816** | **0,0120** | **0,6883** | **0,0327** | **0,3580** | **0,6301** |
 
 ### 3.2 Rendimiento Comparado en Conjunto de Prueba Out-of-Time (`2024–2025`, $n = 83.410$, Prevalencia Positiva $= 15,59\%$)
 
-| Algoritmo | Train ROC-AUC | Test ROC-AUC | Test AP (Lift vs. Azar) | Acc (@0,50) | Prec (@0,50) | Recall (@0,50) | F1 (@0,50) | Prec (@0,35) | Recall (@0,35) | F1 (@0,35) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **0. Dummy Basal** | 0,5000 | 0,5000 | 0,1559 (1,0x) | 0,8441 | 0,0000 | 0,0000 | 0,0000 | 0,0000 | 0,0000 | 0,0000 |
-| **1. Regresión Logística** | 0,8290 | 0,8265 | 0,4493 (2,9x) | 0,8372 | 0,4713 | 0,3658 | 0,4119 | 0,4353 | 0,5724 | 0,4945 |
-| **2. Random Forest** | 0,8738 | 0,8518 | 0,4795 (3,1x) | **0,8541** | **0,5478** | 0,3650 | 0,4381 | **0,4168** | 0,6041 | 0,4932 |
-| **3. CatBoost** | 0,8880 | **0,8608** | 0,4801 (3,1x) | 0,8468 | 0,5089 | 0,4809 | 0,4945 | 0,4048 | 0,6718 | 0,5052 |
-| **4. XGBoost (Elegido)** | 0,8869 | 0,8600 | **0,4843 (3,1x)** | 0,8466 | 0,5081 | **0,4863** | **0,4970** | 0,4079 | **0,6792** | **0,5097** |
+| Algoritmo | Test ROC-AUC | Test PR-AUC (Lift) | Brier ↓ | Log-Loss ↓ | ECE ↓ | Acc (@0,50) | Prec (@0,50) | Recall (@0,50) | Prec (@0,35) | Recall (@0,35) | F1 (@0,35) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **0. Dummy Basal** | 0,5000 | 0,1559 (1,00x) | 0,1377 | 0,4515 | 0,1173 | 0,8441 | 0,0000 | 0,0000 | 0,0000 | 0,0000 | 0,0000 |
+| **1a. Logística 1-Var (`TRIBUNAL_CORTO`)** | 0,7175 | 0,3356 (2,15x) | 0,1218 | 0,3998 | 0,0890 | 0,8607 | 0,6321 | 0,2542 | 0,6321 | 0,2542 | 0,3625 |
+| **1b. Logística 1-Var (`TIPO_AUDIENCIA`)** | 0,6090 | 0,2251 (1,44x) | 0,1340 | 0,4324 | 0,0845 | 0,7930 | 0,3276 | 0,3118 | 0,3276 | 0,3118 | 0,3195 |
+| **2. XGBoost Base Avance 3 (`8 vars`)** | 0,8605 | 0,4843 (3,11x) | 0,1065 | 0,3269 | 0,0606 | 0,8460 | 0,5065 | 0,4799 | 0,4052 | 0,6752 | 0,5065 |
+| **3. Regresión Logística Afinada** | 0,8982 | 0,6220 (3,99x) | 0,0859 | 0,2778 | 0,0278 | 0,8771 | 0,6313 | 0,5079 | 0,5422 | 0,6915 | 0,6078 |
+| **4. Random Forest Afinado** | 0,9015 | 0,6262 (4,02x) | 0,0846 | 0,2745 | 0,0295 | 0,8846 | 0,6708 | 0,5102 | 0,5384 | 0,6965 | 0,6073 |
+| **5. LightGBM Afinado** | 0,9043 | **0,6347 (4,07x)** | 0,0836 | 0,2683 | 0,0233 | 0,8833 | 0,6618 | 0,5145 | 0,5511 | 0,6954 | 0,6149 |
+| **6. CatBoost Afinado** | **0,9064** | 0,6324 (4,06x) | 0,0833 | 0,2671 | 0,0228 | 0,8834 | 0,6574 | 0,5264 | 0,5595 | **0,7063** | **0,6244** |
+| **7. Modelo Final Calibrado (`Prior-Shift`) 🏆** | **0,9055** | **0,6321 (4,06x)** | **0,0829** | **0,2648** | **0,0082** | **0,8836** | **0,6766** | **0,4852** | **0,5657** | **0,6630** | **0,6105** |
 
-### 3.3 Demostración Empírica del Cambio de Régimen (Train `2015–2023` vs. Train `2021–2023`)
-- Si entrenamos `XGBoost` sobre la serie histórica completa `2015–2023` ($N = 379.745$, donde la prevalencia de demora $>60$d era de solo $10,77\%$ por la época pre-pandemia), al evaluar en el mismo Test `2024–2025` el **Recall (@0,50) cae de 48,6% a 17,3%** y el **AP cae de 0,484 a 0,420**.
-- **Justificación:** Incluir el régimen pre-pandemia sesga el valor base $E[f(X)]$ hacia abajo, haciendo que el modelo subestime sistemáticamente las demoras actuales. Entrenar en `2021–2023` alinea el modelo con la operación judicial vigente bajo la Ley N° 21.394.
+### 3.3 Demostración Empírica del Cambio de Régimen y Estabilidad Interanual (`2024` vs `2025`)
+- En el modelo estático de 8 variables, entrenar sobre `2015–2023` hundía el Recall de `48,0%` a `17,3%` por sesgo pre-pandemia. Al incorporar los bloques dinámicos de cola `< T` y calibración *Prior-Shift* entrenando sobre el régimen vigente `2021–2023`, el modelo se adapta automáticamente a la caída interanual de prevalencia (`18,37%` en `2024` $\rightarrow$ `12,44%` en `2025`), alcanzando `ROC-AUC = 0,8996` (`ECE = 0,0152`) en `2024` y **`ROC-AUC = 0,9094` (`ECE = 0,0149`) en `2025`**.
 
-### 3.4 Cuantificación de Incertidumbre en Test vía Bootstrap ($B = 500$ réplicas con reemplazo)
-Siguiendo el procedimiento del **Taller 6**:
-- **XGBoost AP en Test:** `0,4843` — **IC 95% Percentil:** `[0,4752, 0,4928]` (0 réplicas omitidas).
-- **Random Forest AP en Test:** `0,4795` — **IC 95% Percentil:** `[0,4704, 0,4893]`.
-- **Regresión Logística AP en Test:** `0,4493` — **IC 95% Percentil:** `[0,4402, 0,4587]`.
-- **Remuestreo Pareado $\Delta\text{AP} = \text{AP}_{\text{XGBoost}} - \text{AP}_{\text{LogReg}}$:** Puntual `+0,0351` — **IC 95% Percentil:** `[+0,0289, +0,0418]`. Como el intervalo excluye completamente el `0`, la ventaja del ensamble no lineal sobre el modelo lineal es estadísticamente significativa al 95%.
-- **Qué variabilidad captura y cuál no (Concepto clave de Taller 6):** Este bootstrap mantiene fijo el modelo ajustado en `Train`; por tanto, mide la incertidumbre debida al muestreo finito del conjunto de prueba (`Test`), pero **no** captura la variabilidad de reentrenar el algoritmo sobre muestras de entrenamiento distintas (la cual ya fue evaluada mediante el `StratifiedKFold` en `Train`).
+### 3.4 Cuantificación de Incertidumbre en Test vía Bootstrap Agrupado por Causa `ID_CAUSA_RIT` ($B = 1.000$ réplicas, $52.442$ causas)
+- **Modelo Final PR-AUC en Test:** `0,6321` — **IC 95% Percentil:** `[0,6230, 0,6422]` (`ROC-AUC` IC 95%: `[0,9028, 0,9080]`, `Brier` IC 95%: `[0,0816, 0,0842]`).
+- **Random Forest PR-AUC en Test:** `0,6262` — **IC 95% Percentil:** `[0,6168, 0,6362]`.
+- **Regresión Logística Afinada PR-AUC en Test:** `0,6220` — **IC 95% Percentil:** `[0,6126, 0,6314]`.
+- **Diferencia pareada frente a `Avance 3 (8 vars)`:** `+0,1478` PR-AUC (`IC 95%: [+0,1404, +0,1558]`) y `+0,0450` ROC-AUC (`IC 95%: [+0,0426, +0,0472]`).
+- **Diferencia pareada frente a `Logística 1-Var (TRIBUNAL_CORTO)`:** `+0,2964` PR-AUC (`IC 95%: [+0,2711, +0,2887]`).
 
 ---
 

@@ -49,12 +49,12 @@ src/App/
    * **Tablero 4: Transformación Digital y Virtualidad:** Evolución de la comparecencia remota por Zoom y ranking de adopción por tribunal.
    * **Tablero 5: Explorador de Microdatos:** Consulta filtrada y exportación en CSV.
 6. **`5.- EDA y Hallazgos`**: Análisis exploratorio interactivo sobre la **espera para una audiencia** (pregunta P1): distribución estadística, análisis de variables numéricas y categóricas, matriz de correlación libre de fugas de información, brecha de eficiencia entre tribunales (2,5x a 3x), sesgo de composición y paradoja de Simpson en audiencias remotas, evolución temporal (2015–2025) y hallazgos accionables para la gestión del estudio jurídico.
-7. **`6.- Modelado y XAI (Avance 3)`**: Módulo integral de Machine Learning, Calibración, Explicabilidad (`SHAP`) y Comparación Territorial con descarga directa de entregables (`.pptx`, `.ipynb`, `.md`) y **6 secciones interactivas**:
-   * **Sección 1:** Problema jurídico, diccionario de 8 predictores sin fuga de futuro, hallazgos visuales del EDA y quiebre estructural post-2020.
-   * **Sección 2:** Comparación rigurosa de 5 modelos (`Dummy`, `Regresión Logística`, `Random Forest`, `XGBoost`, `CatBoost`) en `Train`, `CV 5-Fold` y `Test Out-of-Time` + experimento de sensibilidad de régimen (`2021–2023` vs `2015–2023`).
-   * **Sección 3:** Curvas ROC y Precision-Recall, matrices de confusión ($\tau=0,50$ vs $\tau=0,35$), **curva de calibración de probabilidades (*Reliability Diagram*)** e intervalos de confianza Bootstrap 95% (incluyendo Bootstrap agrupado por causa `ID_CAUSA_RIT`).
-   * **Sección 4:** Explicabilidad Global (`shap.plots.beeswarm` en `log-odds`) y Local (`shap.plots.waterfall` en 3 casos reales de Test: VP, VN y análisis forense de FN + Árbol interpretable `max_depth=3`).
-   * **Sección 5:** **Simulador LegalTech en Vivo** con desglose en **3 tramos legales SLA (`≤15d`, `16–30d`, `>30d`)**, rango empírico `P25–P75` frente a la mediana regional, inferencia multi-modelo simultánea (`XGBoost`, `Random Forest`, `Regresión Logística`) y descomposición aditiva **TreeSHAP** en tiempo real (100% portable vía JSON/NPZ).
+7. **`6.- Modelado y XAI (Avance 3 + Afinamiento Final)`**: Módulo integral de Machine Learning causal (`< T`), Calibración *Prior-Shift*, Explicabilidad (`SHAP`) y Comparación Territorial con descarga directa de entregables (`.pptx`, `.ipynb`, `.md`) y **6 secciones interactivas**:
+   * **Sección 1:** Problema jurídico, ingeniería de 37 predictores causales sin fuga de futuro (`test_future_perturbation_invariance`), hallazgos del EDA y quiebre estructural post-2020.
+   * **Sección 2:** Validación temporal expansiva con purga (*Purged Expanding-Window CV*, brecha $\ge 60$ días hábiles L–S) y Tabla Maestra en `Test 2024–2025` incluyendo baselines univariados (`Logística 1-Var`), `Regresión Logística`, `Random Forest`, `LightGBM`, `CatBoost` y el `Modelo Final Calibrado` (`ROC-AUC = 0,9055`, `PR-AUC = 0,6321`).
+   * **Sección 3:** Curvas ROC y Precision-Recall, Semáforo Jurídico de 3 zonas ($\tau^* = 0,35$), **curva de calibración ante *Prior Shift* (`2024` vs `2025`, `Brier = 0,0829`, `ECE = 0,0082`)** e intervalos Bootstrap 95% agrupados por causa `ID_CAUSA_RIT` ($B = 1.000$).
+   * **Sección 4:** Explicabilidad Global agrupada en **4 pilares jurídico-operativos** + `shap.plots.beeswarm` ($n = 5.000$) y Local (`shap.plots.waterfall` en 3 casos reales de Test: VP, VN y análisis forense de FN + Árbol interpretable `max_depth=3`).
+   * **Sección 5:** **Simulador LegalTech en Vivo** con desglose en **3 tramos legales SLA (`≤15d`, `16–30d`, `>30d`)**, rango empírico `P25–P75` frente a la mediana regional, Semáforo Jurídico e inferencia multi-modelo con **TreeSHAP** en tiempo real (100% portable vía JSON/NPZ).
    * **Sección 6:** **Comparador Territorial Georreferenciado** con mapa interactivo de los 15 tribunales de la C.A. de Valparaíso, ranking de eficiencia con barras de error IC 95% Bootstrap y criterios de uso responsable.
 
 ---
@@ -118,34 +118,38 @@ Un estimador por rango intercuartil P25–P75 segmentado por tribunal y tipo de 
 
 ---
 
-## Avance 3: Modelado Supervisado, Validación Temporal y Explicabilidad (SHAP / XAI)
+## Avance 3 y Afinamiento Final ML: Modelado Causal (`< T`), Calibración *Prior-Shift* y Explicabilidad (SHAP / XAI)
 
-En esta etapa ([`reports/06_Avance_3_Modelado_y_XAI_Justificacion.md`](reports/06_Avance_3_Modelado_y_XAI_Justificacion.md) y [`notebooks/04_Modelado_y_XAI_Avance3.ipynb`](notebooks/04_Modelado_y_XAI_Avance3.ipynb)) se implementó el ciclo completo de modelado supervisado y explicabilidad bajo el estándar metodológico de los **Talleres 5 y 6**:
+En esta etapa ([`reports/08_Resultados_Afinamiento_Final_ML.md`](reports/08_Resultados_Afinamiento_Final_ML.md), [`reports/06_Avance_3_Modelado_y_XAI_Justificacion.md`](reports/06_Avance_3_Modelado_y_XAI_Justificacion.md) y [`notebooks/04_Modelado_y_XAI_Avance3.ipynb`](notebooks/04_Modelado_y_XAI_Avance3.ipynb)) se implementó y auditó el ciclo completo de modelado supervisado, validación temporal purgada, calibración probabilística y explicabilidad, certificado al 100% por `pytest -v tests/test_ml_pipeline.py` (`14/14` pruebas en verde):
 
 ### 1. Formulación del Problema y Prevención de *Data Leakage*
-- **Pregunta Predictiva ($T = \text{FECHA\_PROGRAMACION}$):** Predecir al instante de agendar si la audiencia sufrirá **Congestión Severa** ($y = 1 \iff \text{PLAZO\_AGENDAMIENTO} > 60\text{ días hábiles}$, es decir, $>2\times$ el SLA legal de 30 días de la Ley N° 19.968).
-- **8 Predictores Observables en $T$:** `TRIBUNAL`, `TIPO_AUDIENCIA`, `TIPO_PROCEDIMIENTO`, `MES_PROGRAMACION`, `DIA_SEMANA_PROGRAMACION`, `ANIO_PROGRAMACION`, `ORDEN_EVENTO_CAUSA` y `TIENE_REPROGRAMACION_PREVIA`. Se excluyeron estrictamente variables post-agendamiento (`DURACION_MINUTOS`, `PLAZO_FIRMA_DIAS`, `HORA_INICIO_REAL`, `REALIZADA_POR_ZOOM`).
-- **Partición Temporal por Régimen Estructural:** Entrenamiento sobre el régimen post-pandemia (`2021–2023`, $130.057$ audiencias, $23,43\%$ clase positiva) con validación cruzada estratificada de 5 folds (`StratifiedKFold`) dentro de un `Pipeline` (`OneHotEncoder` + `StandardScaler` ajustados solo en `train`), y evaluación *Out-of-Time* sobre el futuro (`2024–2025`, $83.410$ audiencias, $15,59\%$ clase positiva).
+- **Pregunta Predictiva ($T = \text{FECHA\_PROGRAMACION}$):** Predecir al instante de agendar si la audiencia sufrirá **Congestión Severa** ($y = 1 \iff \text{PLAZO\_AGENDAMIENTO} > 60\text{ días hábiles L–S}$, $>2\times$ el SLA legal de 30 días de la Ley N° 19.968).
+- **37 Predictores Causales Observables en $T$ (`src/ml_core.py`):** Atributos estructurales (`TRIBUNAL_CORTO`, `TIPO_AUDIENCIA`, `TIPO_PROCEDIMIENTO`, `MACRO_MATERIA`, `PREFIJO_RIT`, `VIDEOCONFERENCIA_INT`), antigüedad e historial longitudinal `< T` por `ID_CAUSA_RIT`, dinámica de flujo (`Ley de Little`) y memoria jerárquica de audiencias **ya celebradas** antes de $T$ (`Tribunal`, `Tribunal × Audiencia` y celda de 3 vías `Tribunal × Audiencia × Procedimiento` en `30d/60d/180d`). Se excluyen estrictamente las 16 columnas prohibidas post-agendamiento y se verifica invarianza bit-a-bit ante perturbaciones futuras.
+- **Validación Temporal Expansiva con Purga (*Purged Expanding-Window CV*):** Entrenamiento sobre el régimen vigente (`2021–2023`, $130.057$ audiencias, $23,43\%$ clase positiva) con 3 cortes expansivos y purga $\ge 60$ días hábiles L–S, búsqueda Bayesiana `Optuna` (250 *trials*) y evaluación ciega única *Out-of-Time* sobre `2024–2025` ($83.410$ audiencias, $52.442$ causas únicas, $15,59\%$ clase positiva: $18,37\%$ en 2024 y $12,44\%$ en 2025).
 
-### 2. Desempeño Comparado de los 5 Modelos e Intervalos Bootstrap 95% ($B = 500$)
+### 2. Tabla Maestra Auditada en `Test 2024–2025` e Intervalos Bootstrap 95% Agrupados por Causa ($B = 1.000$)
 
-| Modelo | CV 5-Fold ROC-AUC | Test Accuracy | Test Precision ($\tau=0,50$) | Test Recall ($\tau=0,50$) | Test F1 ($\tau=0,50$) | Test ROC-AUC [IC 95%] | Test PR-AUC / AP [IC 95%] |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1. Dummy (Most Frequent)** | $0,5000 \pm 0,0000$ | $0,8441$ | $0,0000$ | $0,0000$ | $0,0000$ | $0,5000$ | $0,1559$ |
-| **2. Regresión Logística (`Pipeline`)** | $0,8379 \pm 0,0017$ | $0,8296$ | $0,4537$ | $0,4754$ | $0,4643$ | $0,8415$ `[0,8378, 0,8453]` | $0,4492$ `[0,4403, 0,4577]` |
-| **3. Random Forest (`max_depth=12`)** | $0,8485 \pm 0,0016$ | $0,8362$ | $0,4733$ | $0,4624$ | $0,4678$ | $0,8485$ `[0,8450, 0,8520]` | $0,4418$ `[0,4329, 0,4508]` |
-| **4. XGBoost (Modelo Ganador)** | **$0,8578 \pm 0,0015$** | **$0,8417$** | **$0,4920$** | **$0,4863$** | **$0,4892$** | **$0,8600$ `[0,8566, 0,8634]`** | **$0,4843$ `[0,4752, 0,4928]`** |
-| **5. CatBoost** | $0,8578 \pm 0,0016$ | $0,8414$ | $0,4910$ | $0,4803$ | $0,4856$ | $0,8604$ `[0,8571, 0,8638]` | $0,4831$ `[0,4738, 0,4919]` |
+| Modelo | Purged CV PR-AUC | Test Brier ↓ | Test Log-Loss ↓ | Test Precision ($\tau^*=0,35$) | Test Recall ($\tau^*=0,35$) | Test F1 ($\tau^*=0,35$) | Test ROC-AUC [IC 95%] | Test PR-AUC / AP [IC 95%] |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **0. Dummy Basal** | $0,2223 \pm 0,0242$ | $0,1377$ | $0,4515$ | $0,0000$ | $0,0000$ | $0,0000$ | $0,5000$ | $0,1559$ (`1,00x`) |
+| **1a. Logística 1-Var (`TRIBUNAL_CORTO`)** | $0,4647 \pm 0,0292$ | $0,1218$ | $0,3998$ | $0,6321$ | $0,2542$ | $0,3625$ | $0,7175$ | $0,3356$ `[0,3429, 0,3617]` |
+| **1b. Logística 1-Var (`TIPO_AUDIENCIA`)** | $0,3651 \pm 0,0133$ | $0,1340$ | $0,4324$ | $0,3276$ | $0,3118$ | $0,3195$ | $0,6090$ | $0,2251$ (`1,44x`) |
+| **2. XGBoost Base Avance 3 (`8 vars`)** | $0,5939$ | $0,1065$ | $0,3269$ | $0,4052$ | $0,6752$ | $0,5065$ | $0,8605$ | $0,4843$ (`3,11x`) |
+| **3. Regresión Logística (Splines + Interacción)** | $0,6577 \pm 0,0250$ | $0,0859$ | $0,2778$ | $0,5422$ | $0,6915$ | $0,6078$ | $0,8982$ | $0,6220$ `[0,6126, 0,6314]` |
+| **4. Random Forest Afinado** | $0,6813 \pm 0,0309$ | $0,0846$ | $0,2745$ | $0,5384$ | $0,6965$ | $0,6073$ | $0,9015$ | $0,6262$ `[0,6168, 0,6362]` |
+| **5. LightGBM Afinado** | $0,6668 \pm 0,0500$ | $0,0836$ | $0,2683$ | $0,5511$ | $0,6954$ | $0,6149$ | $0,9043$ | **$0,6347$** (`4,07x`) |
+| **6. CatBoost Afinado** | $0,6770 \pm 0,0378$ | $0,0833$ | $0,2671$ | $0,5595$ | **$0,7063$** | **$0,6244$** | **$0,9064$** | $0,6324$ (`4,06x`) |
+| **7. Modelo Final Calibrado (`Prior-Shift`) 🏆** | **$0,6883 \pm 0,0327$** | **$0,0829$** | **$0,2648$** | **$0,5657$** | **$0,6630$** | **$0,6105$** | **$0,9055$ `[0,9028, 0,9080]`** | **$0,6321$ `[0,6230, 0,6422]`** |
 
-- **Diferencia pareada Bootstrap ($\Delta\text{AP} = \text{XGBoost} - \text{Regresión Logística}$):** **$+0,0351$** (`IC 95%: [+0,0289, +0,0418]`), estadísticamente superior a cero porque los modelos de árboles capturan las interacciones no lineales `TRIBUNAL` $\times$ `TIPO_AUDIENCIA` $\times$ `ANIO_PROGRAMACION`.
-- **Calibración del Umbral de Decisión ($\tau = 0,35$):** Dado que en litigación de Familia el **Falso Negativo** (no alertar una demora $>60$d) es mucho más costoso que una falsa alarma preventiva, al reducir el umbral de $\tau=0,50$ a **$\tau=0,35$** en `XGBoost`, el **Recall en Test sube de $48,63\%$ a $67,92\%$** ($8.831$ de $13.002$ demoras severas detectadas anticipadamente), elevando el `F1-Score` a **$0,5097$**.
+- **Ganancia estadística auditada (`ID_CAUSA_RIT` Bootstrap, $B = 1.000$):** El modelo final supera al `XGBoost Base Avance 3 (8 vars)` en **`+0,1478` de `PR-AUC`** (`IC 95%: [+0,1404, +0,1558]`) y al baseline univariado de rúbrica en **`+0,2964` de `PR-AUC`**, reduciendo el `ECE` global a **`0,0082`** y manteniendo cero degradación interanual entre `2024` (`ROC-AUC = 0,8996`, `ECE = 0,0152`) y `2025` (`ROC-AUC = 0,9094`, `ECE = 0,0149`).
+- **Semáforo Jurídico Operativo ($\tau^* = 0,35$, fijado en `2023 OOF`):** Clasifica cada solicitud en **Zona Verde (`< 0,20`)**, **Zona Amarilla (`[0,20, 0,35)`)** y **Zona Roja (`≥ 0,35`)**, alcanzando **`F1 = 0,6105`** y **`Recall = 66,30%`** en Test ciego.
 
-### 3. Explicabilidad Global y Local con SHAP (`TreeExplainer` en escala `log-odds`)
-- **Explicabilidad Global (`shap.plots.beeswarm`, $n = 2.000$ de Test):** El ranking por $\text{Media}(|\text{SHAP}|)$ demuestra que la congestión está dominada por el ritual procesal (`Audiencia de Juicio`: $0,917$; `Audiencia Preparatoria`: $0,432$), la presión de agenda acumulada (`ANIO_PROGRAMACION`: $0,400$), el tipo de procedimiento (`ORD`: $0,367$) y la capacidad instalada de cada tribunal (`J.F. Viña del Mar`: $0,353$; `J.F. Villa Alemana`: $0,287$).
+### 3. Explicabilidad Global (4 Pilares de Negocio, $n = 5.000$) y Casos Forenses (`SHAP`)
+- **Participación Relativa Global (`TreeSHAP` en `log-odds`):** *3. Estado Actual de Cola `< T`* concentra el **`76,38%`** del impacto explicativo total, seguido por *4. Antigüedad e Historial de la Causa `< T`* (**`10,71%`**), *2. Ritual Procesal y Materia* (**`8,21%`**) y *1. Capacidad Instalada del Tribunal* (**`4,70%`**).
 - **Explicabilidad Local (`shap.plots.waterfall`) en 3 Casos Reales de Test:**
-  1. **Caso 1 — Verdadero Positivo (`idx=17899`, Viña del Mar, Juicio Contencioso):** Espera real de **98 días hábiles** ($y=1$), predicho con **$\hat{p}=87,0\%$** ($f(x)=+1,904$ log-odds impulsado por `+1,12` de `Audiencia de Juicio` y `+0,87` de `J.F. Viña del Mar`).
-  2. **Caso 2 — Verdadero Negativo (`idx=80157`, San Felipe, Audiencia Inmediata):** Espera real de **0 días hábiles** ($y=0$), predicho con **$\hat{p}=0,0\%$** ($f(x)=-8,195$ log-odds).
-  3. **Caso 3 — Falso Negativo Crítico (`idx=69663`, Los Andes, Preparatoria VIF):** Espera real de **91 días hábiles** ($y=1$), pero los 3 modelos predijeron baja probabilidad (**$\hat{p}=12,1\%$**) porque las causas `VIF` tienen prioridad legal y Los Andes opera con baja congestión basal. El análisis forense revela que estos errores provienen de **variables exógenas latentes no registradas en la API** (peritajes externos SML/DAM o falta de notificación personal).
+  1. **Caso 1 — Verdadero Positivo (`idx=7066`, `RIT 1262-P-201-2024`, `J.F. La Ligua`):** Espera real de **88 días hábiles** ($y=1$), predicho con **$\hat{p}=95,2\%$** ($f(x)=+3,108$ log-odds).
+  2. **Caso 2 — Verdadero Negativo (`idx=24733`, `RIT 1265-P-294-2025`, `J.F. Quillota`, Audiencia Inmediata):** Espera real de **0 días hábiles** ($y=0$), predicho con **$\hat{p}=0,02\%$** ($f(x)=-8,789$ log-odds).
+  3. **Caso 3 — Falso Negativo Forense (`idx=16460`, `RIT 1264-P-449-2024`, `J.F. Los Andes`, Protección):** Espera real de **82 días hábiles** ($y=1$) pese a cola reciente rápida ($\hat{p}=0,1\%$), revelando el efecto de **variables exógenas latentes no registradas en la API** (peritajes externos SML/DAM o falta de notificación personal).
 
 ---
 
@@ -270,6 +274,8 @@ Para consultar el sustento normativo detallado (Ley 19.968, Ley 21.226, Ley 21.3
 * [`reports/02_Auditoria_Calidad_Datos.md`](reports/02_Auditoria_Calidad_Datos.md): Auditoría forense exhaustiva, fundamentos jurídicos, resolución del lote 2023, justificación de eliminación de `FECHA_FIRMA` y diccionario de las 36 variables preparadas.
 * [`reports/03_evaluacion_proyecto_valor_industria.md`](reports/03_evaluacion_proyecto_valor_industria.md): Evaluación de valor para estudios jurídicos, barreras de entrada, ventajas competitivas, canales comerciales (legaltechs) y resolución de inconsistencias.
 * [`reports/04_plan_avance_proyecto_feedback_profe.md`](reports/04_plan_avance_proyecto_feedback_profe.md): Plan de avance y decisión metodológica (Caso Universitario vs. Caso Producto), experimentos de predicción, cambio de régimen temporal y hoja de ruta integrada.
-* [`reports/06_Avance_3_Modelado_y_XAI_Justificacion.md`](reports/06_Avance_3_Modelado_y_XAI_Justificacion.md): Informe técnico integral del **Avance 3** (Modelado Supervisado, Validación Temporal, Bootstrap 95%, Explicabilidad Global y Local con SHAP, trazabilidad a la rúbrica de 100 puntos y guion cronometrado de 7 minutos).
+* [`reports/06_Avance_3_Modelado_y_XAI_Justificacion.md`](reports/06_Avance_3_Modelado_y_XAI_Justificacion.md): Informe técnico integral del **Avance 3** (sincronizado con la corrida maestra afinada).
+* [`reports/07_Informe_Afinamiento_ML_Actual.md`](reports/07_Informe_Afinamiento_ML_Actual.md): Diagnóstico técnico de oportunidades de mejora previo al afinamiento final.
+* [`reports/08_Resultados_Afinamiento_Final_ML.md`](reports/08_Resultados_Afinamiento_Final_ML.md): **Informe oficial de cierre del Afinamiento ML** (`Purged Expanding-Window CV`, ablación `LOBO`, 250 *trials* `Optuna`, calibración *Prior-Shift*, Tabla Maestra en `Test 2024–2025`, auditoría `2024 vs 2025` y suite `pytest 14/14`).
 * [`reports/Presentacion_Avance_3_EquipoEMCR.pptx`](reports/Presentacion_Avance_3_EquipoEMCR.pptx): Presentación oficial en PowerPoint del **Avance 3** (10 diapositivas principales + 2 láminas de anexo técnico).
 * [`notebooks/04_Modelado_y_XAI_Avance3.ipynb`](notebooks/04_Modelado_y_XAI_Avance3.ipynb): Cuaderno Jupyter ejecutado y autocontenido del **Avance 3**.
