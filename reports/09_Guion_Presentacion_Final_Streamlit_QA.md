@@ -22,9 +22,9 @@
 - **Instante y Clase Objetivo:** *"Nuestro modelo predice exactamente en **`T = FECHA_PROGRAMACION`** —sin ninguna fuga de futuro— si la audiencia caerá en **Congestión Severa (`Y_SEVERA = 1`, más de 60 días hábiles L–S)**, es decir, más del doble del SLA legal de 30 días de la Ley N° 19.968."*
 - **Partición y Comparación Justa:** *"Entrenamos con validación temporal expansiva con purga de 60+ días hábiles sobre `2021–2023` (`130.057` filas) y evaluamos una sola vez sobre las **mismas `83.410` audiencias futuras de `Test 2024–2025`** (`52.442` causas únicas, `15,59%` positivas)."*
 - **Lectura de la Tabla (§4.A):**
-  1. *"Si usamos solo la clase mayoritaria (`Dummy`), acertamos `84,4%` de Accuracy pero detectamos **`0%`** de las demoras."*
-  2. *"Con una **Regresión Logística de 1 variable** usando solo el Tribunal (`TRIBUNAL_CORTO`), el `ROC-AUC` es `0,7175`, `PR-AUC = 0,3356` y el **Recall llega apenas al `25,4%`**, porque dentro de un mismo juzgado conviven audiencias urgentes e inmediatas con juicios largos."*
-  3. *"Al incorporar ritual procesal y el estado dinámico de cola realizada `< T` (37 variables), nuestro **Modelo Final Calibrado (`XGBoost+RF + Prior-Shift`)** sube el **`ROC-AUC` a `0,9055`**, duplica prácticamente el **`PR-AUC` a `0,6321` (`Lift 4,06×`)**, eleva el **Recall operacional (`@τ*=0,35`) de `25,4%` a `66,3%`** manteniendo `86,8%` de Accuracy (`Precision = 56,6%`), y reduce el error de calibración `ECE` de `0,089` a **`0,0082`**."*
+  1. *"Partimos contrastando dos Dummies basales: el **Dummy Mayoritario (`Todo=0`)** marca `84,4%` de Accuracy aparente pero **`0%` de Recall y `F1 = 0,0000`**; al **invertirlo hacia la clase minoritaria (`Todo=1`)**, captura el `100%` de las demoras con **`F1 = 0,2697`** a costa de desplomar la Accuracy a `15,6%`."*
+  2. *"Con una **Regresión Logística de 1 variable** usando solo el Tribunal (`TRIBUNAL_CORTO`), el `ROC-AUC` es `0,7175`, `PR-AUC = 0,3356`, `F1 = 0,3625` y el **Recall llega apenas al `25,4%`**, porque dentro de un mismo juzgado conviven audiencias urgentes e inmediatas con juicios largos."*
+  3. *"Al incorporar ritual procesal y el estado dinámico de cola realizada `< T` (37 variables), nuestro **Modelo Final Calibrado (`XGBoost+RF + Prior-Shift`)** sube el **`ROC-AUC` a `0,9055`**, duplica prácticamente el **`PR-AUC` a `0,6321` (`Lift 4,06×`)**, alcanza **`F1 = 0,6105`** (`Recall = 66,3%`, `Accuracy = 86,8%`, `Precision = 56,6%`) superando ampliamente a ambos Dummies, y reduce el error de calibración `ECE` de `0,089` a **`0,0082`**."*
 
 ---
 
@@ -46,8 +46,8 @@
 ### Bloque 3 · Condiciones, Limitaciones y Cierre (`0:45`, min 6:00 – 6:45)
 **Qué mostrar en pantalla:** Recuadro naranja **`⚠️ Condiciones y Limitaciones de Uso Relevantes`** + enlace al **Repositorio GitHub**.
 
-- **3 Limitaciones Honestas y Concretas:**
-  1. *"Primero, **alcance regional MVP**: está calibrado con los **15 juzgados de Familia de la C.A. de Valparaíso**; llevarlo a otra Corte o a Laboral/Civil exige re-calibración."*
+- **3 Limitaciones Honestas y Escalabilidad Probada:**
+  1. *"Primero, **calibración territorial específica**: nuestro MVP de referencia cubre los **15 juzgados de Familia de la C.A. de Valparaíso** —y ya probamos la escalabilidad replicando el pipeline completo en la **Región Metropolitana** (`530.580` audiencias, selector superior en vivo), confirmando que cada jurisdicción requiere su propio entrenamiento y calibración."*
   2. *"Segundo, **sesgo de supervivencia y factores exógenos latentes**: la API PJUD registra audiencias realizadas y no captura eventos externos posteriores al agendamiento, como demoras de peritajes **SML/DAM** o dificultades de notificación personal por receptor."*
   3. *"Tercero, **apoyo decisional**: cuantifica riesgo estadístico para planificación y tarifas, no causalidad directa ni criterio jurídico sustantivo."*
 - **Cierre Conectado al Repositorio:**
@@ -74,3 +74,9 @@
 
 6. **¿Por qué existe un `33,7%` de casos positivos que el modelo no marca como Zona Roja?**
    - **Respuesta:** Auditar los Falsos Negativos reales (como `RIT 1264-P-449-2024` en `J.F. Los Andes`: Protección con espera real de `82` días pese a cola media de `11` días) mostró que provienen de **choques exógenos posteriores a la programación** que no existen en la base del PJUD: demora de informes externos (SML, DAM), imposibilidad de notificar personalmente por receptor judicial o suspensiones de común acuerdo.
+
+7. **¿Por qué incluyen un Dummy Basal Mayoritario (`Todo=0`) y un Dummy Invertido (`Todo=1`)?**
+   - **Respuesta:** Porque en clases desbalanceadas (`15,6%` positivas en Valparaíso), el Dummy mayoritario (`Todo=0`) aparenta un `84,4%` de Accuracy con **`F1 = 0`** y **`Recall = 0%`** (nunca detecta congestión). Al invertirlo hacia la clase minoritaria (`Todo=1`), el Dummy pasa a **`F1 = 0,2697`** (`Recall = 100%`, `Acc = 15,6%`), entregando un piso real de comparación; en **RM** (`40,9%` positivas), el Dummy invertido alcanza incluso **`F1 = 0,5804`**, superando a la Logística de 1 variable (`0,5754`), mientras nuestro modelo final los supera a ambos (`F1 = 0,6105` en Valparaíso y `0,6782` en RM).
+
+8. **¿El proyecto escala fuera de Valparaíso (por ejemplo a Santiago / Región Metropolitana)?**
+   - **Respuesta:** Sí, ya quedó implementado e integrado en el selector superior de la app (`src/rm_pipeline.py`). Ingestamos `2020–2025` completo para las Cortes de Santiago (`90`) y San Miguel (`91`) con **`530.580` audiencias** (`100%` de rescate 2023), logrando en `Test 2024–2025` ($n=174.865$) **`ROC-AUC = 0,7995`**, **`PR-AUC = 0,7176`** y revelando brechas críticas intrarregionales (`1° J.F. Santiago 8,3%` vs `J.F. San Bernardo 64,5%` de congestión severa).

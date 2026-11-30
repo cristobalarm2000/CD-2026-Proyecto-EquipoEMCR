@@ -128,11 +128,12 @@ En esta etapa ([`reports/08_Resultados_Afinamiento_Final_ML.md`](reports/08_Resu
 - **37 Predictores Causales Observables en $T$ (`src/ml_core.py`):** Atributos estructurales (`TRIBUNAL_CORTO`, `TIPO_AUDIENCIA`, `TIPO_PROCEDIMIENTO`, `MACRO_MATERIA`, `PREFIJO_RIT`, `VIDEOCONFERENCIA_INT`), antigüedad e historial longitudinal `< T` por `ID_CAUSA_RIT`, dinámica de flujo (`Ley de Little`) y memoria jerárquica de audiencias **ya celebradas** antes de $T$ (`Tribunal`, `Tribunal × Audiencia` y celda de 3 vías `Tribunal × Audiencia × Procedimiento` en `30d/60d/180d`). Se excluyen estrictamente las 16 columnas prohibidas post-agendamiento y se verifica invarianza bit-a-bit ante perturbaciones futuras.
 - **Validación Temporal Expansiva con Purga (*Purged Expanding-Window CV*):** Entrenamiento sobre el régimen vigente (`2021–2023`, $130.057$ audiencias, $23,43\%$ clase positiva) con 3 cortes expansivos y purga $\ge 60$ días hábiles L–S, búsqueda Bayesiana `Optuna` (250 *trials*) y evaluación ciega única *Out-of-Time* sobre `2024–2025` ($83.410$ audiencias, $52.442$ causas únicas, $15,59\%$ clase positiva: $18,37\%$ en 2024 y $12,44\%$ en 2025).
 
-### 2. Tabla Maestra Auditada en `Test 2024–2025` e Intervalos Bootstrap 95% Agrupados por Causa ($B = 1.000$)
+### 2. Tabla Maestra Auditada en `Test 2024–2025` (Valparaíso MVP) e Intervalos Bootstrap 95% Agrupados por Causa ($B = 1.000$)
 
 | Modelo | Purged CV PR-AUC | Test Brier ↓ | Test Log-Loss ↓ | Test Precision ($\tau^*=0,35$) | Test Recall ($\tau^*=0,35$) | Test F1 ($\tau^*=0,35$) | Test ROC-AUC [IC 95%] | Test PR-AUC / AP [IC 95%] |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **0. Dummy Basal** | $0,2223 \pm 0,0242$ | $0,1377$ | $0,4515$ | $0,0000$ | $0,0000$ | $0,0000$ | $0,5000$ | $0,1559$ (`1,00x`) |
+| **0a. Dummy Basal (Clase Mayoritaria · `Todo=0`)** | $0,2223 \pm 0,0242$ | $0,1377$ | $0,4515$ | $0,0000$ | $0,0000$ | $0,0000$ | $0,5000$ | $0,1559$ (`1,00x`) |
+| **0b. Dummy Invertido (Clase Minoritaria `Y=1` · `Todo=1`)** | $0,2223 \pm 0,0242$ | $0,8441$ | $13,6060$ | $0,1559$ | $1,0000$ | $0,2697$ | $0,5000$ | $0,1559$ (`1,00x`) |
 | **1a. Logística 1-Var (`TRIBUNAL_CORTO`)** | $0,4647 \pm 0,0292$ | $0,1218$ | $0,3998$ | $0,6321$ | $0,2542$ | $0,3625$ | $0,7175$ | $0,3356$ `[0,3429, 0,3617]` |
 | **1b. Logística 1-Var (`TIPO_AUDIENCIA`)** | $0,3651 \pm 0,0133$ | $0,1340$ | $0,4324$ | $0,3276$ | $0,3118$ | $0,3195$ | $0,6090$ | $0,2251$ (`1,44x`) |
 | **2. XGBoost Base Avance 3 (`8 vars`)** | $0,5939$ | $0,1065$ | $0,3269$ | $0,4052$ | $0,6752$ | $0,5065$ | $0,8605$ | $0,4843$ (`3,11x`) |
@@ -142,7 +143,7 @@ En esta etapa ([`reports/08_Resultados_Afinamiento_Final_ML.md`](reports/08_Resu
 | **6. CatBoost Afinado** | $0,6770 \pm 0,0378$ | $0,0833$ | $0,2671$ | $0,5595$ | **$0,7063$** | **$0,6244$** | **$0,9064$** | $0,6324$ (`4,06x`) |
 | **7. Modelo Final Calibrado (`Prior-Shift`) 🏆** | **$0,6883 \pm 0,0327$** | **$0,0829$** | **$0,2648$** | **$0,5657$** | **$0,6630$** | **$0,6105$** | **$0,9055$ `[0,9028, 0,9080]`** | **$0,6321$ `[0,6230, 0,6422]`** |
 
-- **Ganancia estadística auditada (`ID_CAUSA_RIT` Bootstrap, $B = 1.000$):** El modelo final supera al `XGBoost Base Avance 3 (8 vars)` en **`+0,1478` de `PR-AUC`** (`IC 95%: [+0,1404, +0,1558]`) y al baseline univariado de rúbrica en **`+0,2964` de `PR-AUC`**, reduciendo el `ECE` global a **`0,0082`** y manteniendo cero degradación interanual entre `2024` (`ROC-AUC = 0,8996`, `ECE = 0,0152`) y `2025` (`ROC-AUC = 0,9094`, `ECE = 0,0149`).
+- **Contraste frente a los Dummies (`0a` y `0b`) y Bootstrap (`ID_CAUSA_RIT`, $B = 1.000$):** El Dummy mayoritario (`Todo=0`) obtiene `Accuracy = 84,41%` pero **`Recall = 0%` y `F1 = 0,0000`**; al invertirlo hacia la clase minoritaria (`Todo=1`), el Dummy invertido sube a **`F1 = 0,2697`** (`Recall = 100%`, `Acc = 15,59%`). El modelo final supera ampliamente a ambos (`Acc = 86,81%`, `F1 = 0,6105`), vence al `XGBoost Base Avance 3 (8 vars)` en **`+0,1478` de `PR-AUC`** (`IC 95%: [+0,1404, +0,1558]`) y al baseline 1-Var de rúbrica en **`+0,2964` de `PR-AUC`**, reduciendo el `ECE` a **`0,0082`** sin degradación interanual (`ROC-AUC 2025 = 0,9094`).
 - **Semáforo Jurídico Operativo ($\tau^* = 0,35$, fijado en `2023 OOF`):** Clasifica cada solicitud en **Zona Verde (`< 0,20`)**, **Zona Amarilla (`[0,20, 0,35)`)** y **Zona Roja (`≥ 0,35`)**, alcanzando **`F1 = 0,6105`** y **`Recall = 66,30%`** en Test ciego.
 
 ### 3. Explicabilidad Global (4 Pilares de Negocio, $n = 5.000$) y Casos Forenses (`SHAP`)
@@ -151,6 +152,20 @@ En esta etapa ([`reports/08_Resultados_Afinamiento_Final_ML.md`](reports/08_Resu
   1. **Caso 1 — Verdadero Positivo (`idx=7066`, `RIT 1262-P-201-2024`, `J.F. La Ligua`):** Espera real de **88 días hábiles** ($y=1$), predicho con **$\hat{p}=95,2\%$** ($f(x)=+3,108$ log-odds).
   2. **Caso 2 — Verdadero Negativo (`idx=24733`, `RIT 1265-P-294-2025`, `J.F. Quillota`, Audiencia Inmediata):** Espera real de **0 días hábiles** ($y=0$), predicho con **$\hat{p}=0,02\%$** ($f(x)=-8,789$ log-odds).
   3. **Caso 3 — Falso Negativo Forense (`idx=16460`, `RIT 1264-P-449-2024`, `J.F. Los Andes`, Protección):** Espera real de **82 días hábiles** ($y=1$) pese a cola reciente rápida ($\hat{p}=0,1\%$), revelando el efecto de **variables exógenas latentes no registradas en la API** (peritajes externos SML/DAM o falta de notificación personal).
+
+### 4. Escalabilidad Regional Validada: Región Metropolitana (`2020–2025`, 15 Tribunales · `src/rm_pipeline.py`)
+Replicando exactamente el ETL forense (rescate `100%` de `2023`: `96.791 / 96.791` filas) e ingeniería causal `< T` sobre **`530.580` audiencias** (`372.988` causas RIT en C.A. de Santiago y San Miguel; `Train 2021–2023` $n=286.440$; `Test 2024–2025` $n=174.865$ sobre $120.258$ causas, prevalencia positiva `40,89%`):
+
+| Modelo Comparado (Test RM `2024–2025`) | Test Brier ↓ | Test Log-Loss ↓ | Precision ($\tau^*=0,44$) | Recall ($\tau^*=0,44$) | F1 ($\tau^*=0,44$) | ROC-AUC [IC 95%] | PR-AUC / AP [IC 95%] |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **0a. Dummy Basal (Clase Mayoritaria · `Todo=0`)** | $0,2420$ | $0,6771$ | $0,0000$ | $0,0000$ | $0,0000$ | $0,5000$ | $0,4089$ (`1,00x`) |
+| **0b. Dummy Invertido (Clase Minoritaria `Y=1` · `Todo=1`)** | $0,5911$ | $9,5278$ | $0,4089$ | $1,0000$ | $0,5804$ | $0,5000$ | $0,4089$ (`1,00x`) |
+| **1a. Logística 1-Var (`TRIBUNAL_CORTO`)** | $0,2342$ | $0,6658$ | $0,5177$ | $0,6474$ | $0,5754$ | $0,6293$ | $0,5242$ (`1,28x`) |
+| **1b. Logística 1-Var (`TIPO_AUDIENCIA`)** | $0,2341$ | $0,6539$ | $0,4935$ | $0,3653$ | $0,4198$ | $0,5969$ | $0,4681$ (`1,14x`) |
+| **3. Regresión Logística (Splines + Interacción)** | $0,1930$ | $0,5610$ | $0,5867$ | $0,7612$ | $0,6626$ | $0,7785$ | $0,6841$ |
+| **7. Modelo Final Calibrado RM (`Prior-Shift`) 🏆** | **$0,1793$** | **$0,5266$** | **$0,6299$** | $0,7344$ | **$0,6782$** | **$0,7995$ `[0,7972, 0,8017]`** | **$0,7176$ `[0,7142, 0,7210]`** |
+
+Disponible en vivo en Streamlit mediante el selector superior **Jurisdicción / Región Auditada** (con Valparaíso MVP como vista por defecto).
 
 ---
 
