@@ -49,14 +49,14 @@ src/App/
    * **Tablero 4: Transformación Digital y Virtualidad:** Evolución de la comparecencia remota por Zoom y ranking de adopción por tribunal.
    * **Tablero 5: Explorador de Microdatos:** Consulta filtrada y exportación en CSV.
 6. **`5.- EDA y Hallazgos`**: Análisis exploratorio interactivo sobre la **espera para una audiencia** (pregunta P1): distribución estadística, análisis de variables numéricas y categóricas, matriz de correlación libre de fugas de información, brecha de eficiencia entre tribunales (2,5x a 3x), sesgo de composición y paradoja de Simpson en audiencias remotas, evolución temporal (2015–2025) y hallazgos accionables para la gestión del estudio jurídico.
-7. **`6.- Modelado y XAI (Avance 3 + Afinamiento Final)`**: Módulo integral de Machine Learning causal (`< T`), Calibración *Prior-Shift*, Explicabilidad (`SHAP`) y Comparación Territorial con descarga directa de entregables (`.pptx`, `.ipynb`, `.md`), enlace al repositorio GitHub y **7 vistas interactivas**:
+7. **`6.- Modelado y XAI (Avance 3 + Afinamiento Final + Escalabilidad Regional)`**: Módulo integral de Machine Learning causal (`< T`), Calibración *Prior-Shift*, Explicabilidad (`SHAP`), Comparación Territorial y **selector de jurisdicción** (**Valparaíso MVP por defecto** + **Región Metropolitana**) con descarga directa de entregables (`.pptx`, `.ipynb`, `.md`), enlace al repositorio GitHub y **7 vistas interactivas**:
    * **Sección 0 (Presentación Final):** Vista ejecutiva de rúbrica (§4.A y §4.B) en una sola pantalla: Tabla comparativa contra baselines (`Dummy` y `Logística 1-Var`), simulador en vivo con **3 escenarios rápidos (1 clic)** + TreeSHAP, recuadro de condiciones/limitaciones y enlace a GitHub.
    * **Sección 1:** Problema jurídico, ingeniería de 37 predictores causales sin fuga de futuro (`test_future_perturbation_invariance`), hallazgos del EDA y quiebre estructural post-2020.
-   * **Sección 2:** Validación temporal expansiva con purga (*Purged Expanding-Window CV*, brecha $\ge 60$ días hábiles L–S) y Tabla Maestra en `Test 2024–2025` incluyendo baselines univariados (`Logística 1-Var`), `Regresión Logística`, `Random Forest`, `LightGBM`, `CatBoost` y el `Modelo Final Calibrado` (`ROC-AUC = 0,9055`, `PR-AUC = 0,6321`).
-   * **Sección 3:** Curvas ROC y Precision-Recall, Semáforo Jurídico de 3 zonas ($\tau^* = 0,35$), **curva de calibración ante *Prior Shift* (`2024` vs `2025`, `Brier = 0,0829`, `ECE = 0,0082`)** e intervalos Bootstrap 95% agrupados por causa `ID_CAUSA_RIT` ($B = 1.000$).
+   * **Sección 2:** Validación temporal expansiva con purga (*Purged Expanding-Window CV*, brecha $\ge 60$ días hábiles L–S) y Tabla Maestra en `Test 2024–2025` incluyendo baselines univariados (`Logística 1-Var`), `Regresión Logística`, `Random Forest`, `LightGBM`, `CatBoost` y el `Modelo Final Calibrado` (`Valparaíso: ROC-AUC = 0,9055, PR-AUC = 0,6321` · `RM: ROC-AUC = 0,7995, PR-AUC = 0,7176`).
+   * **Sección 3:** Curvas ROC y Precision-Recall, Semáforo Jurídico de 3 zonas ($\tau^* = 0,35$ Valparaíso / $\tau^* = 0,44$ RM), **curva de calibración ante *Prior Shift* (`2024` vs `2025`, `Brier = 0,0829`, `ECE = 0,0082`)** e intervalos Bootstrap 95% agrupados por causa `ID_CAUSA_RIT` ($B = 1.000$).
    * **Sección 4:** Explicabilidad Global agrupada en **4 pilares jurídico-operativos** + `shap.plots.beeswarm` ($n = 5.000$) y Local (`shap.plots.waterfall` en 3 casos reales de Test: VP, VN y análisis forense de FN + Árbol interpretable `max_depth=3`).
    * **Sección 5:** **Simulador LegalTech en Vivo** con desglose en **3 tramos legales SLA (`≤15d`, `16–30d`, `>30d`)**, rango empírico `P25–P75` frente a la mediana regional, Semáforo Jurídico e inferencia multi-modelo con **TreeSHAP** en tiempo real (100% portable vía JSON/NPZ).
-   * **Sección 6:** **Comparador Territorial Georreferenciado** con mapa interactivo de los 15 tribunales de la C.A. de Valparaíso, ranking de eficiencia con barras de error IC 95% Bootstrap y criterios de uso responsable.
+   * **Sección 6:** **Comparador Territorial Georreferenciado** con mapa interactivo de los **15 tribunales de Valparaíso** o los **15 tribunales de la Región Metropolitana (C.A. Santiago y San Miguel)**, ranking de eficiencia con barras de error IC 95% Bootstrap y criterios de uso responsable.
 
 ---
 
@@ -188,7 +188,7 @@ flowchart TD
 | **1. Entregable Universitario (Avance 3 ✅)** | Evaluación de 5 modelos supervisados (`Dummy`, `Regresión Logística`, `Random Forest`, `XGBoost`, `CatBoost`) con split temporal por régimen (`2021–2023` / `2024–2025`), sensibilidad histórica (`2015–2023`), IC Bootstrap 95%, explicabilidad global/local con **SHAP (`TreeExplainer`)** y despliegue del **Simulador LegalTech en Vivo** ([`6.- Modelado y XAI.py`](src/App/pages/6.-%20Modelado%20y%20XAI.py)). | **100% Completado** (cumplimiento íntegro de la rúbrica de 100 puntos de `Avance 3.pdf`). |
 | **2. Validación con Usuarios** | Entrevistas y pruebas de concepto con 5 a 10 abogados litigantes de Familia sobre el simulador y la matriz de saturación horaria. | Al menos 3 de cada 10 abogados declaran disposición a pagar o integrar la herramienta. |
 | **3. Producto v1** | Construcción de cubo OLAP analítico con **DuckDB** sobre Parquet, motor de rango empírico reciente P25–P75 con regla de respaldo para celdas con $N < 30$, y script mensual automatizado de actualización vía API PJUD. | Cobertura empírica del rango estable entre 40% y 60% durante dos trimestres consecutivos. |
-| **4. Expansión Geográfica** | Escalamiento a nivel nacional en Familia reutilizando el pipeline consolidado (datos nacionales ya testeados en `Api_Caller`). | Calibración validada y diferenciada por Corte de Apelaciones regional. |
+| **4. Expansión Geográfica (RM Validada ✅)** | Escalamiento multijurisdiccional iniciado con **Región Metropolitana (`2020–2025`, 530.580 audiencias en C.A. Santiago y San Miguel, `ROC-AUC = 0,7995`, `PR-AUC = 0,7176`)** integrada en selector regional de Streamlit (`6.- Modelado y XAI.py`). | Calibración validada y diferenciada por Corte de Apelaciones regional. |
 | **5. Escalamiento Multi-Materia** | Extensión a las materias **Laboral** y **Civil**, integrando o licenciando el motor analítico hacia legaltechs consolidadas. | Caso de negocio y modelos de datos específicos validados para cada materia. |
 
 ---
@@ -220,7 +220,9 @@ CD-2026-Proyecto-EquipoEMCR/
 │   └── figures_avance3/                           # Figuras en alta resolución (300 DPI) y artefactos portables JSON/NPZ
 ├── src/
 │   ├── Api_Caller/                    # Conector modular hacia la API estadística del Poder Judicial
-│   ├── avance3_pipeline.py            # Pipeline completo de entrenamiento, validación, Bootstrap y SHAP (Avance 3)
+│   ├── ml_core.py                     # Core compartido: normalización territorial (Valparaíso + RM), cola < T y calibración Prior-Shift
+│   ├── avance3_pipeline.py            # Pipeline completo de entrenamiento, validación, Bootstrap y SHAP (Valparaíso MVP)
+│   ├── rm_pipeline.py                 # Pipeline ETL, CV temporal, calibración y exportación portable (Región Metropolitana)
 │   ├── build_avance3_deliverables.py  # Generador automatizado de la presentación .pptx y notebook .ipynb
 │   ├── export_portable_avance3.py     # Exportador de artefactos portables (TreeSHAP, calibración, tramos y mapa)
 │   └── App/                           # Plataforma interactiva Streamlit

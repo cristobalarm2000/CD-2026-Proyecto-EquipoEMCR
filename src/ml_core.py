@@ -66,6 +66,24 @@ TRIBUNALES_GEO: Dict[str, Tuple[str, str, str, float, float]] = {
     "J.L.G. Quintero": ("Quintero", "Letras y Garantía", "Valparaíso", -32.7794, -71.5266),
 }
 
+TRIBUNALES_GEO_RM: Dict[str, Tuple[str, str, str, float, float]] = {
+    "1° J.F. Santiago": ("1° J.F. Santiago", "Familia", "Santiago", -33.4375, -70.6540),
+    "2° J.F. Santiago": ("2° J.F. Santiago", "Familia", "Santiago", -33.4335, -70.6510),
+    "3° J.F. Santiago": ("3° J.F. Santiago", "Familia", "Santiago", -33.4295, -70.6560),
+    "4° J.F. Santiago": ("4° J.F. Santiago", "Familia", "Santiago", -33.4355, -70.6470),
+    "J.F. Colina": ("Colina", "Familia", "Chacabuco", -33.2022, -70.6714),
+    "J.F. Pudahuel": ("Pudahuel", "Familia", "Santiago", -33.4442, -70.7469),
+    "C.M.C. Santiago": ("C.M.C. Santiago", "Medidas Cautelares", "Santiago", -33.4410, -70.6580),
+    "1° J.F. San Miguel": ("1° J.F. San Miguel", "Familia", "Santiago", -33.4925, -70.6535),
+    "2° J.F. San Miguel": ("2° J.F. San Miguel", "Familia", "Santiago", -33.4985, -70.6485),
+    "J.F. Buin": ("Buin", "Familia", "Maipo", -33.7322, -70.7425),
+    "J.F. Melipilla": ("Melipilla", "Familia", "Melipilla", -33.6897, -71.2153),
+    "J.F. Peñaflor": ("Peñaflor", "Familia", "Talagante", -33.6063, -70.8764),
+    "J.F. Puente Alto": ("Puente Alto", "Familia", "Cordillera", -33.6117, -70.5758),
+    "J.F. San Bernardo": ("San Bernardo", "Familia", "Maipo", -33.5922, -70.6994),
+    "J.F. Talagante": ("Talagante", "Familia", "Talagante", -33.6639, -70.9272),
+}
+
 BASE_CAT_COLS = ["TRIBUNAL_CORTO", "TIPO_AUDIENCIA", "TIPO_PROCEDIMIENTO", "MACRO_MATERIA"]
 BASE_NUM_COLS = ["VIDEOCONFERENCIA_INT", "ORDEN_AUDIENCIA_CAUSA", "MES_PROG", "DIA_SEM_PROG"]
 BASE_FEATURES = BASE_CAT_COLS + BASE_NUM_COLS
@@ -169,20 +187,25 @@ PILLAR_MAP: Dict[str, str] = {
 
 
 def normalizar_tribunal(serie: pd.Series) -> pd.Series:
-    """Normalización canónica única de los 15 tribunales de la C.A. de Valparaíso."""
-    return (
+    """Normalización canónica única de los 15 tribunales de Valparaíso y los 15 tribunales de RM."""
+    s = (
         serie.astype(str)
         .str.strip()
         .str.title()
+        .str.replace(r"^([1-4])\s*[º°]?\s+Juzgado\s+De\s+Familia\s+(?:De\s+)?", r"\1° J.F. ", regex=True)
+        .str.replace(r"^Centro\s+De\s+Medidas\s+Cautelares.*$", "C.M.C. Santiago", regex=True)
         .str.replace("Juzgado De Familia De ", "J.F. ", regex=False)
+        .str.replace("Juzgado De Familia ", "J.F. ", regex=False)
         .str.replace("Juzgado De Letras Y Garantía De ", "J.L.G. ", regex=False)
         .str.replace("Juzgado De Letras Y Garantia De ", "J.L.G. ", regex=False)
         .str.replace("Juzgado De Letras De ", "J.L. ", regex=False)
         .str.replace("Vina Del Mar", "Viña del Mar", regex=False)
         .str.replace("Valparaiso", "Valparaíso", regex=False)
         .str.replace("Quilpue", "Quilpué", regex=False)
+        .str.replace("Penaflor", "Peñaflor", regex=False)
         .str.replace("Isla De Pascua", "Isla de Pascua", regex=False)
     )
+    return s.str.replace(r"\s+", " ", regex=True).str.strip()
 
 
 def business_days_mon_sat(start_dates: np.ndarray, end_dates: np.ndarray) -> np.ndarray:

@@ -289,9 +289,18 @@ def build_simulator_row_from_ui(
     return df_row, float(meta["latest_global_pi_60d"])
 
 
-def main():
-    print("Exportando artefactos portables sincronizados con el modelo afinado...")
-    b = joblib.load(JOBLIB_PATH)
+def export_portable_bundle(
+    b: dict,
+    df_in: pd.DataFrame,
+    is_dynamic: bool = False,
+    geo_dict: dict | None = None,
+    default_tribunal: str = "J.F. Viña del Mar",
+    out_portable_json: Path = PORTABLE_JSON_PATH,
+    out_xgb_json: Path = XGB_BOOSTER_PATH,
+    out_rf_npz: Path = RF_TREES_PATH,
+) -> dict:
+    """Exporta JSON portable + Booster XGBoost + árboles NPZ sin pickle para cualquier jurisdicción."""
+    geo_map = geo_dict or TRIBUNALES_GEO
     ohe = b["ohe_fitted"]
     scaler = b["scaler_portable"]
     lr_clf = b["lr_portable_clf"]
@@ -304,9 +313,9 @@ def main():
     cal_obj = PostHocCalibrator.from_dict(calibrator_dict)
 
     # 1. Guardar XGBoost Booster JSON
-    xgb_clf.get_booster().save_model(str(XGB_BOOSTER_PATH))
+    xgb_clf.get_booster().save_model(str(out_xgb_json))
 
-    # 2. Guardar los 400 árboles completos de Random Forest en arreglos NumPy (.npz sin pickle) para paridad 0.0
+    # 2. Guardar árboles completos de Random Forest en arreglos NumPy (.npz sin pickle)
     trees_sub = rf_clf.estimators_
     max_nodes = max(est.tree_.node_count for est in trees_sub)
     n_trees = len(trees_sub)
@@ -325,13 +334,12 @@ def main():
         vals = tr.value[:, 0, :]
         sums = vals.sum(axis=1)
         prob1[t_i, :m] = np.where(sums > 0, vals[:, 1] / sums, 0.0)
-    np.savez_compressed(RF_TREES_PATH, cl=cl, cr=cr, feat=feat, thr=thr, prob1=prob1)
+    np.savez_compressed(out_rf_npz, cl=cl, cr=cr, feat=feat, thr=thr, prob1=prob1)
 
-    # 3. Construir features dinámicas sobre el Parquet para extraer estados vigentes y calibración en Test
-    df_raw = pd.read_parquet(DATA_PATH)
-    df = build_dynamic_features(df_raw)
+    # 3. Construir features dinámicas si es dataset base
+    df = df_in if is_dynamic else build_dynamic_features(df_in)
     tribs_unicos = sorted(df["TRIBUNAL_CORTO"].unique().tolist())
-    assert set(tribs_unicos) == set(TRIBUNALES_GEO.keys()), "Desajuste en TRIBUNALES_GEO"
+    assert set(tribs_unicos) == set(geo_map.keys()), f"Desajuste en geo_map: {set(tribs_unicos) ^ set(geo_map.keys())}"
 
     df_test = df[df["ANO_PROG"].between(2024, 2025)].reset_index(drop=True)
     df_rec = df[df["ANO_PROG"].between(2021, 2025)].reset_index(drop=True)
@@ -534,7 +542,7 @@ def main():
         p_rap, p_est, p_dem = predict_tramo(tr_k, proc_k, aud_k)
         tramo_lookup[f"{tr_k}|||{proc_k}|||{aud_k}"] = [round(p_rap, 4), round(p_est, 4), round(p_dem, 4)]
         arr_v = grouped_2425.get((tr_k, proc_k, aud_k))
-        ciudad_bonita, tipo_juzg, provincia, lat, lon = TRIBUNALES_GEO[tr_k]
+        ciudad_bonita, tipo_juzg, provincia, lat, lon = geo_map[tr_k]
         es_isla = "Isla" in ciudad_bonita
 
         if arr_v is not None and len(arr_v) > 0:
@@ -607,11 +615,11 @@ def main():
         "proc_to_prefijo_rit": proc_to_prefijo,
         "median_dias_despacho_by_proc": median_dias_despacho_by_proc,
         "default_sim_values": {
-            "tribunal": "J.F. Viña del Mar",
+            "tribunal": default_tribunal if default_tribunal in tribs_unicos else tribs_unicos[0],
             "tipo_audiencia": "AUDIENCIA DE JUICIO",
             "tipo_procedimiento": "CONTENCIOSA",
             "macro_materia": "Litigación Contenciosa",
-            "dias_despacho": 24,
+            "dias_despacho": int(median_dias_despacho_by_proc.get("CONTENCIOSA", 24)),
         },
         "catalogs": {
             "tribunales": tribs_unicos,
@@ -627,11 +635,28 @@ def main():
         "court_grid_2425": court_grid,
     }
 
-    with open(PORTABLE_JSON_PATH, "w", encoding="utf-8") as f:
+    with open(out_portable_json, "w", encoding="utf-8") as f:
         json.dump(portable, f, ensure_ascii=False, separators=(",", ":"))
 
-    kb = PORTABLE_JSON_PATH.stat().st_size / 1024
-    print(f"OK! {PORTABLE_JSON_PATH.name} exportado ({kb:.1f} KB) con paridad verificada.")
+    kb = out_portable_json.stat().st_size / 1024
+    print(f"OK! {out_portable_json.name} exportado ({kb:.1f} KB) con paridad verificada.")
+    return portable
+
+
+def main():
+    print("Exportando artefactos portables sincronizados con el modelo afinado...")
+    b = joblib.load(JOBLIB_PATH)
+    df_raw = pd.read_parquet(DATA_PATH)
+    export_portable_bundle(
+        b=b,
+        df_in=df_raw,
+        is_dynamic=False,
+        geo_dict=TRIBUNALES_GEO,
+        default_tribunal="J.F. Viña del Mar",
+        out_portable_json=PORTABLE_JSON_PATH,
+        out_xgb_json=XGB_BOOSTER_PATH,
+        out_rf_npz=RF_TREES_PATH,
+    )
 
 
 if __name__ == "__main__":
