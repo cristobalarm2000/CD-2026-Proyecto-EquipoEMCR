@@ -78,7 +78,8 @@ def pagina_inicio():
     - **`3.- Informe ETL`**: Informe ejecutivo interactivo enfocado en los **hallazgos forenses y decisiones estratégicas** adoptadas durante el saneamiento del dataset.
     - **`4.- Dashboard BI`**: Tablero ejecutivo de Business Intelligence orientado a estudios jurídicos (gestión de plazos, SLAs, capacidad de salas, litigiosidad y productividad telemática).
     - **`5.- EDA y Hallazgos`**: Análisis exploratorio interactivo de la **espera para una audiencia** (pregunta P1): distribución, comparación por tribunal, materia y época, evolución temporal y hallazgos para el estudio jurídico.
-    - **`6.- Modelado y XAI`**: Solución predictiva del **Avance 3** (comparación de algoritmos en `Pipeline`, validación cruzada, bootstrap en test, curvas ROC/PR, explicabilidad global/local con `SHAP` y simulador para abogados).
+    - **`6.- Modelado y XAI`**: Solución predictiva final sin fuga de futuro (`37` atributos causales `< T`, *Purged Expanding-Window CV*, calibración *Prior-Shift*: **`ROC-AUC = 0,9055`**, **`PR-AUC = 0,6321`**, Lift `4,06x` en `Test 2024–2025`), comparación vs. baselines de 1 variable, **Simulador LegalTech en vivo con TreeSHAP** y Comparador Territorial (15 tribunales).
+    - **Repositorio de Respaldo GitHub:** [https://github.com/cristobalarm2000/CD-2026-Proyecto-EquipoEMCR](https://github.com/cristobalarm2000/CD-2026-Proyecto-EquipoEMCR) (notebooks de ingesta, ETL, EDA y modelado + pipeline reproducible + batería `pytest 14/14` + aplicación Streamlit).
     """)
 
 # -----------------------------------------------------------------------------
@@ -105,6 +106,11 @@ with st.sidebar:
     st.caption("Jurisdicción Valparaíso (Corte 30)")
     st.caption("**Modo MVP:** Competencia Familia")
     st.caption("Objetivo: Expansión Multi-Materia")
+    st.link_button(
+        "🔗 Repositorio GitHub (EMCR)",
+        "https://github.com/cristobalarm2000/CD-2026-Proyecto-EquipoEMCR",
+        use_container_width=True,
+    )
     st.markdown("---")
 
 pg.run()
