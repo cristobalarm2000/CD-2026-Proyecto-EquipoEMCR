@@ -349,14 +349,29 @@ def build_rm_parquet(force: bool = False) -> pd.DataFrame:
 
     hh_ini = df["HORA_INICIO"].str.slice(0, 2).astype(int)
     df["BLOQUE_HORARIO"] = np.select(
-        [hh_ini < 10, hh_ini < 12, hh_ini < 14, hh_ini >= 14],
-        ["Mañana Temprano (<10:00)", "Mañana Central (10:00-11:59)", "Mediodía (12:00-13:59)", "Tarde (>=14:00)"],
-        default="Mañana Central (10:00-11:59)",
+        [hh_ini < 10, hh_ini < 12, hh_ini < 14, hh_ini < 17],
+        [
+            "Mañana Temprano (08:00-09:59)",
+            "Mañana Central (10:00-11:59)",
+            "Mediodía (12:00-13:59)",
+            "Tarde (14:00-16:59)",
+        ],
+        default="Vespertino / Turno (>= 17:00)",
     )
     df["TRAMO_DURACION"] = np.select(
-        [df["DURACION_MINUTOS"] <= 15, df["DURACION_MINUTOS"] <= 30, df["DURACION_MINUTOS"] <= 60],
-        ["1. Breve (1-15 min)", "2. Estándar (16-30 min)", "3. Extendida (31-60 min)"],
-        default="4. Prolongada (>60 min)",
+        [
+            df["DURACION_MINUTOS"] <= 0,
+            df["DURACION_MINUTOS"] <= 15,
+            df["DURACION_MINUTOS"] <= 30,
+            df["DURACION_MINUTOS"] <= 60,
+        ],
+        [
+            "0. Frustrada / En el acto (0 min)",
+            "1. Breve (1-15 min)",
+            "2. Estándar (16-30 min)",
+            "3. Extendida (31-60 min)",
+        ],
+        default="4. Compleja (> 60 min)",
     )
 
     # Identificador de causa e historial cronológico
@@ -373,14 +388,15 @@ def build_rm_parquet(force: bool = False) -> pd.DataFrame:
 
     p_int = df["PLAZO_AGENDAMIENTO"].astype(int)
     df["TRAMO_AGENDAMIENTO"] = np.select(
-        [p_int == 0, p_int <= 15, p_int <= 30, p_int <= 60],
+        [p_int == 0, p_int <= 15, p_int <= 30, p_int <= 60, p_int <= 120],
         [
-            "1. Inmediata / Urgente (0 días)",
+            "1. Inmediato (0 días)",
             "2. Rápido (1-15 días)",
             "3. Estándar Legal (16-30 días)",
-            "4. Retraso Moderado (31-60 días)",
+            "4. Demora Moderada (31-60 días)",
+            "5. Congestión Severa (61-120 días)",
         ],
-        default="5. Congestión Severa (>60 días)",
+        default="6. Cuello de Botella Crítico (> 120 días)",
     )
 
     df["DIA_SEMANA_AUDIENCIA"] = df["FECHA_AUDIENCIA"].dt.dayofweek.map(DIAS_ES).fillna("Lunes")

@@ -30,19 +30,32 @@ for p in [CURRENT_DIR] + list(CURRENT_DIR.parents):
 if BASE_DIR is None:
     BASE_DIR = Path(__file__).resolve().parents[2]
 
-PARQUET_PATH = BASE_DIR / "data" / "processed" / "audiencias_preparadas_modelo.parquet"
+PARQUET_VALPO = BASE_DIR / "data" / "processed" / "audiencias_preparadas_modelo.parquet"
+PARQUET_RM = BASE_DIR / "data" / "processed" / "audiencias_rm_modelo.parquet"
+
+REGION_BI_VALPO = "Región de Valparaíso (C.A. Valparaíso · MVP)"
+REGION_BI_RM = "Región Metropolitana (C.A. Santiago y San Miguel)"
+REGION_BI_AMBAS = "Ambas Regiones (Valparaíso + RM · 2020–2025)"
+
 
 @st.cache_data(show_spinner=False)
-def cargar_datos_bi():
-    if PARQUET_PATH.exists():
-        return pd.read_parquet(PARQUET_PATH)
-    return pd.DataFrame()
+def cargar_datos_bi(region_opt: str):
+    if region_opt == REGION_BI_VALPO:
+        return pd.read_parquet(PARQUET_VALPO) if PARQUET_VALPO.exists() else pd.DataFrame()
+    if region_opt == REGION_BI_RM:
+        return pd.read_parquet(PARQUET_RM) if PARQUET_RM.exists() else pd.DataFrame()
+    dfs = []
+    if PARQUET_VALPO.exists():
+        dv = pd.read_parquet(PARQUET_VALPO)
+        dfs.append(dv[dv["ANO_AUDIENCIA"] >= 2020])
+    if PARQUET_RM.exists():
+        dfs.append(pd.read_parquet(PARQUET_RM))
+    return pd.concat(dfs, ignore_index=True) if dfs else pd.DataFrame()
 
-df_raw = cargar_datos_bi()
 
-if df_raw.empty:
-    st.error(f"⚠️ No se encontró el dataset preparado en: `{PARQUET_PATH}`. Por favor ejecuta el pipeline ETL previamente.")
-    st.stop()
+regiones_bi = [REGION_BI_VALPO]
+if PARQUET_RM.exists():
+    regiones_bi.extend([REGION_BI_RM, REGION_BI_AMBAS])
 
 # -----------------------------------------------------------------------------
 # Barra Lateral: Filtros Interactivos del Dashboard
@@ -50,7 +63,20 @@ if df_raw.empty:
 with st.sidebar:
     st.image("https://upload.wikimedia.org/wikipedia/commons/thumb/6/63/Poder_Judicial_de_Chile_%28logo%29.svg/1200px-Poder_Judicial_de_Chile_%28logo%29.svg.png", width=130)
     st.title("Filtros Ejecutivos BI")
-    st.caption("Jurisdicción: **Corte de Valparaíso** (Materia Familia)")
+    region_bi_sel = st.selectbox(
+        "🌎 Jurisdicción / Región:",
+        options=regiones_bi,
+        index=0,
+        key="bi_region_sel",
+    )
+    df_raw = cargar_datos_bi(region_bi_sel)
+    if df_raw.empty:
+        st.error("⚠️ No se encontró el dataset preparado para la región seleccionada. Ejecuta el pipeline ETL previamente.")
+        st.stop()
+
+    anio_min = int(df_raw["ANO_AUDIENCIA"].min())
+    anio_max = int(df_raw["ANO_AUDIENCIA"].max())
+    st.caption(f"Jurisdicción: **{region_bi_sel}** · {df_raw['TRIBUNAL'].nunique()} juzgados ({anio_min}–{anio_max})")
     st.markdown("---")
 
     # 1. Rango de Años
@@ -59,7 +85,7 @@ with st.sidebar:
         "📅 Años de Análisis:",
         options=anios_disponibles,
         default=anios_disponibles,
-        help="Selecciona uno o más años del horizonte 2015-2025"
+        help=f"Selecciona uno o más años del horizonte {anio_min}–{anio_max}"
     )
 
     # 2. Macro Materia
@@ -73,14 +99,15 @@ with st.sidebar:
 
     # 3. Tribunal
     tribunales_disponibles = sorted(df_raw['TRIBUNAL'].dropna().unique().tolist())
-    sel_all_trib = st.checkbox("Seleccionar todos los tribunales", value=True)
+    sel_all_trib = st.checkbox("Seleccionar todos los tribunales", value=True, key=f"bi_all_t_{region_bi_sel}")
     if sel_all_trib:
         tribunales_sel = tribunales_disponibles
     else:
         tribunales_sel = st.multiselect(
             "🏛️ Tribunales:",
             options=tribunales_disponibles,
-            default=tribunales_disponibles[:3]
+            default=tribunales_disponibles[:3],
+            key=f"bi_tribs_{region_bi_sel}",
         )
 
     # 4. Modalidad
@@ -120,7 +147,10 @@ if df_filtrado.empty:
 # -----------------------------------------------------------------------------
 st.title("⚖️ Dashboard Ejecutivo de Inteligencia de Negocios (BI)")
 st.markdown("### Plataforma de Inteligencia Judicial y Gestión Estratégica para Estudios de Abogados")
-st.caption(f"Visualizando **{len(df_filtrado):,} audiencias** de un universo total de {len(df_raw):,} registros (2015–2025).")
+st.caption(
+    f"**{region_bi_sel}** · Visualizando **{len(df_filtrado):,} audiencias** de un universo total de "
+    f"{len(df_raw):,} registros ({anio_min}–{anio_max})."
+)
 
 # Fila de Métricas Clave
 kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns(5)
@@ -199,7 +229,7 @@ with tab1:
             text='median'
         )
         fig_bench.update_traces(texttemplate='%{text:.0f} d', textposition='outside')
-        fig_bench.update_layout(height=480, margin=dict(l=10, r=20, t=40, b=20), coloraxis_showscale=False)
+        fig_bench.update_layout(height=max(480, len(bench_trib) * 24), margin=dict(l=10, r=20, t=40, b=20), coloraxis_showscale=False)
         st.plotly_chart(fig_bench, use_container_width=True)
 
     with c_sla2:
@@ -227,16 +257,19 @@ with tab1:
         y='PLAZO_AGENDAMIENTO',
         color='MACRO_MATERIA',
         markers=True,
-        title='<b>Evolución Histórica de la Mediana de Agendamiento por Materia (2015–2025)</b>',
+        title=f'<b>Evolución Histórica de la Mediana de Agendamiento por Materia ({anio_min}–{anio_max})</b>',
         labels={'ANO_AUDIENCIA': 'Año de Audiencia', 'PLAZO_AGENDAMIENTO': 'Mediana Días Hábiles', 'MACRO_MATERIA': 'Área Legal'}
     )
     fig_evo.update_layout(height=380, margin=dict(l=10, r=20, t=40, b=20))
     st.plotly_chart(fig_evo, use_container_width=True)
 
-    st.info("""
-    📌 **Conclusión Estratégica para el Estudio:** 
-    Los juzgados más saturados (como La Ligua, Quintero y Viña del Mar) presentan medianas de espera de **31 a 40 días hábiles** (~1,5 a 2 meses corridos), con percentiles P90 que superan los **70 días hábiles**. 
-    En materias contenciosas complejas, el estudio debe estipular en la propuesta de servicios que la primera audiencia no se celebrará antes de 60 días desde la notificación.
+    top3_t = bench_trib.tail(3).iloc[::-1]
+    top3_str = ", ".join(f"{r['TRIBUNAL'].title()} ({r['median']:.0f} d)" for _, r in top3_t.iterrows())
+    p90_global = df_filtrado['PLAZO_AGENDAMIENTO'].quantile(0.9)
+    st.info(f"""
+    📌 **Conclusión Estratégica para el Estudio ({region_bi_sel}):**
+    Los juzgados con mayor carga en la selección actual ({top3_str}) presentan medianas más extensas, con un **percentil P90 global de {p90_global:.0f} días hábiles**.
+    En materias contenciosas complejas, el estudio debe estipular en la propuesta de servicios que la audiencia de fondo puede superar los 60 días desde la notificación.
     """)
 
 # =============================================================================
@@ -387,9 +420,10 @@ with tab3:
         fig_pie_dur.update_layout(height=420, legend=dict(orientation="h", yanchor="bottom", y=-0.25))
         st.plotly_chart(fig_pie_dur, use_container_width=True)
 
-    st.warning("""
+    pct_mc = (df_filtrado['BLOQUE_HORARIO'] == 'Mañana Central (10:00-11:59)').mean() * 100
+    st.warning(f"""
     ⚠️ **Protocolo Anti-Colisiones de Sala:**
-    El bloque de las **10:00 a las 11:59 hrs** concentra el **40,3%** de todas las audiencias de la región. Si el estudio patrocina múltiples causas en la misma mañana, se requiere asignar procuradores de enlace o litigantes de respaldo para evitar frustraciones por falta de comparecencia simultánea.
+    El bloque de las **10:00 a las 11:59 hrs** concentra el **{pct_mc:.1f}%** de las audiencias seleccionadas. Si el estudio patrocina múltiples causas en la misma mañana, se requiere asignar procuradores de enlace o litigantes de respaldo para evitar frustraciones por falta de comparecencia simultánea.
     """)
 
 # =============================================================================
@@ -439,12 +473,12 @@ with tab4:
             color_continuous_scale='Mint'
         )
         fig_trib_tele.update_traces(texttemplate='%{text:.1f}%', textposition='outside')
-        fig_trib_tele.update_layout(height=420, coloraxis_showscale=False)
+        fig_trib_tele.update_layout(height=max(420, len(trib_tele) * 22), coloraxis_showscale=False)
         st.plotly_chart(fig_trib_tele, use_container_width=True)
 
-    st.success("""
-    🌟 **Ahorro de Costos y Expansión Geográfica:**
-    Bajo la Ley N° 21.394 (régimen híbrido permanente), un abogado del estudio puede asumir audiencias sucesivas en Casablanca, San Antonio y Los Andes en una sola jornada sin incurrir en 4 horas de traslado en carretera ni gastos de viáticos.
+    st.success(f"""
+    🌟 **Ahorro de Costos y Expansión Geográfica ({region_bi_sel}):**
+    Bajo la Ley N° 21.394 (régimen híbrido permanente), la tasa telemática promedio en el período filtrado alcanza **{pct_tele:.1f}%**, permitiendo que un abogado asuma audiencias sucesivas entre distintos juzgados de la jurisdicción en una sola jornada sin traslados ni viáticos.
     """)
 
 # =============================================================================
