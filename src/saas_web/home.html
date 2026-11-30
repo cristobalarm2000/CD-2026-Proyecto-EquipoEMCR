@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LexPlazo · Inteligencia de Plazos Judiciales en Familia</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #e2e8f0;
+      --navy: #162d4c;
+      --navy-hover: #0f2038;
+      --navy-soft: #eef3f9;
+      --baja-bg: #ecfdf5;
+      --baja-bd: #a7f3d0;
+      --baja-tx: #065f46;
+      --media-bg: #fffbeb;
+      --media-bd: #fde68a;
+      --media-tx: #92400e;
+      --alta-bg: #fef2f2;
+      --alta-bd: #fecaca;
+      --alta-tx: #991b1b;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--navy);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+    .brand-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--navy);
+      background: var(--navy-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .nav-link {
+      text-decoration: none;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.92rem;
+      padding: 8px 14px;
+      border-radius: 8px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .nav-link:hover {
+      background: #f1f5f9;
+      color: var(--ink);
+    }
+    .nav-link.active {
+      background: var(--navy-soft);
+      color: var(--navy);
+    }
+    .nav-cta {
+      text-decoration: none;
+      background: var(--navy);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 8px 16px;
+      border-radius: 8px;
+      margin-left: 6px;
+      transition: background 0.15s ease;
+    }
+    .nav-cta:hover { background: var(--navy-hover); }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 44px 24px 64px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 42px 40px;
+      display: grid;
+      grid-template-columns: 1.35fr 0.95fr;
+      gap: 36px;
+      align-items: center;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--navy);
+      background: var(--navy-soft);
+      padding: 4px 10px;
+      border-radius: 6px;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: 2.05rem;
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+    .hero p {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 1.03rem;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--navy);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.96rem;
+      padding: 12px 22px;
+      border-radius: 10px;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover {
+      background: var(--navy-hover);
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      color: var(--navy);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.94rem;
+      padding: 11px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .btn-secondary:hover { background: #f8fafc; }
+
+    .hero-summary {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+    }
+    .hero-summary h3 {
+      margin: 0 0 14px;
+      font-size: 0.92rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--subtle);
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .stat-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .stat-lbl { font-size: 0.9rem; color: var(--muted); }
+    .stat-val { font-size: 1.05rem; font-weight: 700; color: var(--ink); }
+
+    .section-title {
+      margin: 44px 0 8px;
+      font-size: 1.32rem;
+      letter-spacing: -0.015em;
+    }
+    .section-sub {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .card h4 {
+      margin: 0 0 8px;
+      font-size: 1.02rem;
+      color: var(--ink);
+    }
+    .card p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .tier-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .tier-baja { background: var(--baja-bg); color: var(--baja-tx); border: 1px solid var(--baja-bd); }
+    .tier-media { background: var(--media-bg); color: var(--media-tx); border: 1px solid var(--media-bd); }
+    .tier-alta { background: var(--alta-bg); color: var(--alta-tx); border: 1px solid var(--alta-bd); }
+
+    .footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.84rem;
+      color: var(--subtle);
+    }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding: 28px 22px; }
+      .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/home" class="brand">
+        <span class="brand-mark">LP</span>
+        <span>LexPlazo</span>
+        <span class="brand-tag">Familia · PJUD</span>
+      </a>
+      <nav>
+        <a href="/home" class="nav-link active">Inicio</a>
+        <a href="/prediccion" class="nav-link">Predicción</a>
+        <a href="/prediccion" class="nav-cta">Analizar causa →</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <span class="eyebrow">Asistente de Agendamiento Judicial</span>
+        <h1>Anticipa el tiempo de espera antes de solicitar audiencia en Familia</h1>
+        <p>
+          Herramienta operativa para estudios jurídicos y litigantes. Evalúa en segundos si tu audiencia
+          enfrentará <strong>Demora Baja</strong>, <strong>Demora Media</strong> o <strong>Demora Alta</strong>
+          (> 60 días hábiles, el doble del plazo legal de la Ley N° 19.968), incorporando la carga vigente real de cada juzgado.
+        </p>
+        <div class="hero-actions">
+          <a href="/prediccion" class="btn-primary">Ir a la pantalla de Predicción →</a>
+          <a href="#escala-alertas" class="btn-secondary">Ver criterios de clasificación</a>
+        </div>
+      </div>
+
+      <aside class="hero-summary">
+        <h3>Cobertura Activa del Servicio</h3>
+        <div class="stat-row">
+          <span class="stat-lbl">Jurisdicciones disponibles</span>
+          <span class="stat-val">Valparaíso + RM (30 juzgados)</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-lbl">Base histórica analizada</span>
+          <span class="stat-val">+996 mil audiencias PJUD</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-lbl">Referencia legal SLA</span>
+          <span class="stat-val">30 días háb. (Ley 19.968)</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-lbl">Momento de evaluación</span>
+          <span class="stat-val">Al solicitar hora en tribunal</span>
+        </div>
+      </aside>
+    </section>
+
+    <h2 class="section-title">¿Cómo ayuda a tu estudio jurídico en el día a día?</h2>
+    <p class="section-sub">Decisiones comerciales y procesales respaldadas por datos reales del Poder Judicial.</p>
+
+    <section class="grid-3">
+      <article class="card">
+        <h4>1. Presupuestos y Honorarios Claros</h4>
+        <p>
+          Evita fijar tarifas planas rígidas en juicios que superarán los dos meses de espera.
+          Identifica cuándo conviene pactar honorarios por hitos procesales.
+        </p>
+      </article>
+      <article class="card">
+        <h4>2. Cautelares Provisorias a Tiempo</h4>
+        <p>
+          Si el juzgado presenta congestión severa, solicita alimentos provisorios o cuidado personal
+          desde el primer escrito para proteger a tu cliente durante la espera.
+        </p>
+      </article>
+      <article class="card">
+        <h4>3. Planificación Realista con el Cliente</h4>
+        <p>
+          Entrega una ventana estimada transparente (rango típico y probabilidad de retraso) y conoce
+          qué factores de ese tribunal explican la demora proyectada.
+        </p>
+      </article>
+    </section>
+
+    <h2 id="escala-alertas" class="section-title">Escala de Clasificación Operativa</h2>
+    <p class="section-sub">
+      Basada en los umbrales calibrados del modelo predictivo para riesgo de espera severa (&gt; 60 días hábiles L–S).
+    </p>
+
+    <section class="grid-3">
+      <article class="card">
+        <span class="tier-badge tier-baja">Demora Baja</span>
+        <h4>Tramitación Ágil (&lt; 20% riesgo)</h4>
+        <p>
+          Baja probabilidad de congestión severa. Escenario compatible con tramitación ordinaria,
+          tarifa estándar y preparación inmediata de minuta de sala.
+        </p>
+      </article>
+      <article class="card">
+        <span class="tier-badge tier-media">Demora Media</span>
+        <h4>Alerta Preventiva (20% – 35%*)</h4>
+        <p>
+          Zona intermedia con probabilidad moderada de exceder el plazo legal ordinario de 30 días.
+          Sugiere cláusulas de holgura y seguimiento temprano de agenda.
+        </p>
+      </article>
+      <article class="card">
+        <span class="tier-badge tier-alta">Demora Alta</span>
+        <h4>Congestión Severa (≥ 35%*)</h4>
+        <p>
+          Alta probabilidad de superar 60 días hábiles (&gt; 2× el SLA legal). Requiere cautelares
+          tempranas y estructura de cobro ajustada por etapas procesales.
+        </p>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>* Umbral de corte calibrado por jurisdicción: 35% en Región de Valparaíso y 44% en Región Metropolitana.</span>
+      <span>LexPlazo · Equipo EMCR · Datos Públicos PJUD Chile</span>
+    </footer>
+  </main>
+</body>
+</html>

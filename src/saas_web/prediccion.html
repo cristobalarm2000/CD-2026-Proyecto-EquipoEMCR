@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LexPlazo · Predicción de Tiempo de Espera</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #e2e8f0;
+      --navy: #162d4c;
+      --navy-hover: #0f2038;
+      --navy-soft: #eef3f9;
+      --baja-bg: #ecfdf5;
+      --baja-bd: #6ee7b7;
+      --baja-tx: #065f46;
+      --baja-dot: #10b981;
+      --media-bg: #fffbeb;
+      --media-bd: #fcd34d;
+      --media-tx: #92400e;
+      --media-dot: #f59e0b;
+      --alta-bg: #fef2f2;
+      --alta-bd: #fca5a5;
+      --alta-tx: #991b1b;
+      --alta-dot: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--navy);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+    .brand-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--navy);
+      background: var(--navy-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .nav-link {
+      text-decoration: none;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.92rem;
+      padding: 8px 14px;
+      border-radius: 8px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .nav-link:hover { background: #f1f5f9; color: var(--ink); }
+    .nav-link.active { background: var(--navy-soft); color: var(--navy); }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .page-head h1 {
+      margin: 0 0 4px;
+      font-size: 1.6rem;
+      letter-spacing: -0.02em;
+    }
+    .page-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .region-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      gap: 4px;
+    }
+    .region-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.85rem;
+      padding: 7px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .region-btn.active {
+      background: var(--navy);
+      color: #fff;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 26px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .card-header h2 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .preset-lbl {
+      font-size: 0.82rem;
+      color: var(--subtle);
+      font-weight: 600;
+    }
+    .preset-chip {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .preset-chip:hover {
+      border-color: var(--navy);
+      color: var(--navy);
+      background: var(--navy-soft);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field label {
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .field select,
+    .field input {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      color: var(--ink);
+      background: #fff;
+      font-family: inherit;
+    }
+    .field select:focus,
+    .field input:focus {
+      outline: none;
+      border-color: var(--navy);
+      box-shadow: 0 0 0 3px rgba(22, 45, 76, 0.12);
+    }
+    .field-hint {
+      font-size: 0.75rem;
+      color: var(--subtle);
+    }
+
+    .submit-bar {
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+    .threshold-note {
+      font-size: 0.84rem;
+      color: var(--subtle);
+      flex: 1 1 360px;
+    }
+    .btn-analyze {
+      border: none;
+      background: var(--navy);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.98rem;
+      padding: 13px 28px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+      font-family: inherit;
+    }
+    .btn-analyze:hover { background: var(--navy-hover); transform: translateY(-1px); }
+    .btn-analyze:disabled { opacity: 0.65; cursor: wait; transform: none; }
+
+    /* Resultado */
+    #result-section { display: none; }
+    #result-section.visible { display: block; animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .result-banner {
+      border-radius: 12px;
+      padding: 20px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 20px;
+      border: 1px solid var(--border);
+    }
+    .result-banner.baja { background: var(--baja-bg); border-color: var(--baja-bd); color: var(--baja-tx); }
+    .result-banner.media { background: var(--media-bg); border-color: var(--media-bd); color: var(--media-tx); }
+    .result-banner.alta { background: var(--alta-bg); border-color: var(--alta-bd); color: var(--alta-tx); }
+
+    .result-label-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .status-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .baja .status-dot { background: var(--baja-dot); box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.2); }
+    .media .status-dot { background: var(--media-dot); box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.2); }
+    .alta .status-dot { background: var(--alta-dot); box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.2); }
+
+    .result-eyebrow {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      opacity: 0.85;
+    }
+    .result-title {
+      font-size: 1.75rem;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    .result-sub {
+      margin-top: 4px;
+      font-size: 0.92rem;
+      opacity: 0.92;
+    }
+
+    .prob-pill {
+      background: rgba(255, 255, 255, 0.75);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: 10px;
+      padding: 10px 18px;
+      text-align: right;
+    }
+    .prob-pill .prob-num {
+      font-size: 1.65rem;
+      font-weight: 800;
+      line-height: 1.1;
+      color: var(--ink);
+    }
+    .prob-pill .prob-cap {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .kpi-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .kpi-cap { font-size: 0.78rem; font-weight: 600; color: var(--subtle); margin-bottom: 4px; }
+    .kpi-val { font-size: 1.25rem; font-weight: 700; color: var(--ink); }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+
+    .sla-bar-wrap { margin-top: 10px; }
+    .sla-bar {
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: #e2e8f0;
+    }
+    .sla-seg-1 { background: #10b981; }
+    .sla-seg-2 { background: #f59e0b; }
+    .sla-seg-3 { background: #ef4444; }
+    .sla-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* Explicación de la etiqueta */
+    .explain-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 24px;
+      margin-top: 14px;
+    }
+    .explain-lead {
+      background: #f8fafc;
+      border-left: 4px solid var(--navy);
+      padding: 14px 16px;
+      border-radius: 0 8px 8px 0;
+      font-size: 0.95rem;
+      color: var(--ink);
+      margin-bottom: 18px;
+    }
+
+    .drivers-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .driver-item {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.89rem;
+    }
+    .driver-tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .driver-up { background: #fef2f2; color: #991b1b; }
+    .driver-down { background: #ecfdf5; color: #065f46; }
+
+    .actions-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .actions-list li { margin-bottom: 10px; }
+
+    .scope-note {
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.81rem;
+      color: var(--subtle);
+    }
+
+    .error-msg {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--alta-bg);
+      color: var(--alta-tx);
+      border: 1px solid var(--alta-bd);
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 900px) {
+      .form-grid { grid-template-columns: repeat(2, 1fr); }
+      .kpi-grid, .explain-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/home" class="brand">
+        <span class="brand-mark">LP</span>
+        <span>LexPlazo</span>
+        <span class="brand-tag">Familia · PJUD</span>
+      </a>
+      <nav>
+        <a href="/home" class="nav-link">Inicio</a>
+        <a href="/prediccion" class="nav-link active">Predicción</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div>
+        <h1>Evaluación de Tiempo de Espera Judicial</h1>
+        <p id="jurisdiction-subtitle">Cargando jurisdicción activa...</p>
+      </div>
+      <div class="region-switch" role="group" aria-label="Selector regional">
+        <button type="button" class="region-btn active" data-region="valpo">Región de Valparaíso</button>
+        <button type="button" class="region-btn" data-region="rm">Región Metropolitana</button>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Antecedentes de la Solicitud de Audiencia</h2>
+        <div class="preset-row" id="presets-container">
+          <span class="preset-lbl">Casos de ejemplo:</span>
+        </div>
+      </div>
+
+      <form id="predict-form">
+        <div class="form-grid">
+          <div class="field">
+            <label for="tribunal">Tribunal de Familia</label>
+            <select id="tribunal" name="tribunal" required></select>
+          </div>
+
+          <div class="field">
+            <label for="tipo_audiencia">Tipo de Audiencia</label>
+            <select id="tipo_audiencia" name="tipo_audiencia" required></select>
+          </div>
+
+          <div class="field">
+            <label for="tipo_procedimiento">Tipo de Procedimiento</label>
+            <select id="tipo_procedimiento" name="tipo_procedimiento" required></select>
+          </div>
+
+          <div class="field">
+            <label for="macro_materia">Macro-Materia</label>
+            <select id="macro_materia" name="macro_materia" required></select>
+          </div>
+
+          <div class="field">
+            <label for="videoconferencia">Modalidad de Comparecencia</label>
+            <select id="videoconferencia" name="videoconferencia">
+              <option value="0">Presencial</option>
+              <option value="1">Videoconferencia (Remota)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="orden_audiencia">N° de Audiencia en la Causa</label>
+            <input type="number" id="orden_audiencia" name="orden_audiencia" min="1" max="20" value="1" required />
+            <span class="field-hint">1 = primera audiencia agendada</span>
+          </div>
+
+          <div class="field">
+            <label for="dias_desde_ingreso">Días desde ingreso demanda</label>
+            <input type="number" id="dias_desde_ingreso" name="dias_desde_ingreso" min="0" max="3650" value="85" required />
+            <span class="field-hint">Antigüedad actual de la causa</span>
+          </div>
+
+          <div class="field">
+            <label for="mes_solicitud">Mes en que ingresas la solicitud</label>
+            <select id="mes_solicitud" name="mes_solicitud" required>
+              <option value="1">1 · Enero (Pre-Feriado)</option>
+              <option value="2">2 · Febrero (Turnos Verano)</option>
+              <option value="3">3 · Marzo (Pico Ingresos)</option>
+              <option value="4">4 · Abril</option>
+              <option value="5">5 · Mayo</option>
+              <option value="6">6 · Junio</option>
+              <option value="7">7 · Julio</option>
+              <option value="8">8 · Agosto</option>
+              <option value="9">9 · Septiembre</option>
+              <option value="10">10 · Octubre</option>
+              <option value="11">11 · Noviembre</option>
+              <option value="12" selected>12 · Diciembre (Cierre Anual)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="submit-bar">
+          <span class="threshold-note" id="threshold-note">
+            Umbrales calibrados: Demora Baja &lt; 20% · Demora Media 20%–35% · Demora Alta ≥ 35%
+          </span>
+          <button type="submit" id="btn-analyze" class="btn-analyze">Analizar tiempo de espera</button>
+        </div>
+
+        <div id="error-box" class="error-msg"></div>
+      </form>
+    </section>
+
+    <div id="result-section">
+      <!-- Resultado Principal -->
+      <section class="card">
+        <div id="result-banner" class="result-banner media">
+          <div class="result-label-wrap">
+            <span class="status-dot"></span>
+            <div>
+              <div class="result-eyebrow">Resultado del Análisis</div>
+              <div id="res-etiqueta" class="result-title">Demora Media</div>
+              <div id="res-sub" class="result-sub"></div>
+            </div>
+          </div>
+          <div class="prob-pill">
+            <div id="res-prob" class="prob-num">—%</div>
+            <div class="prob-cap">Riesgo de espera &gt; 60 días hábiles</div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-cap">Ventana Típica Estimada (P25–P75)</div>
+            <div id="kpi-ventana" class="kpi-val">—</div>
+            <div id="kpi-mediana" class="kpi-sub">—</div>
+          </div>
+
+          <div class="kpi-box">
+            <div class="kpi-cap">Escenario Extremo (Percentil 90)</div>
+            <div id="kpi-p90" class="kpi-val">—</div>
+            <div id="kpi-n" class="kpi-sub">—</div>
+          </div>
+
+          <div class="kpi-box">
+            <div class="kpi-cap">Distribución vs. Plazo Legal (Ley 19.968)</div>
+            <div id="kpi-sla" class="kpi-val">—</div>
+            <div class="sla-bar-wrap">
+              <div class="sla-bar">
+                <div id="sla-1" class="sla-seg-1" style="width: 33%;"></div>
+                <div id="sla-2" class="sla-seg-2" style="width: 33%;"></div>
+                <div id="sla-3" class="sla-seg-3" style="width: 34%;"></div>
+              </div>
+              <div class="sla-legend">
+                <span id="lbl-sla-1">≤15d: —%</span>
+                <span id="lbl-sla-2">16–30d: —%</span>
+                <span id="lbl-sla-3">&gt;30d: —%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Apartado: Explicación de la etiqueta -->
+      <section class="card" aria-labelledby="explain-heading">
+        <div class="card-header" style="margin-bottom: 12px;">
+          <h2 id="explain-heading">Explicación de la etiqueta</h2>
+        </div>
+
+        <div id="explain-lead" class="explain-lead"></div>
+
+        <div class="explain-grid">
+          <div>
+            <h3 style="margin: 0 0 10px; font-size: 0.94rem; color: var(--ink);">
+              Factores que más influyeron en este caso
+            </h3>
+            <ul id="drivers-list" class="drivers-list"></ul>
+          </div>
+
+          <div>
+            <h3 style="margin: 0 0 10px; font-size: 0.94rem; color: var(--ink);">
+              Recomendación práctica para tu gestión
+            </h3>
+            <ul id="actions-list" class="actions-list"></ul>
+          </div>
+        </div>
+
+        <div class="scope-note">
+          Estimación estadística alimentada con el estado vigente de cola del juzgado al momento de solicitar audiencia.
+          Factores posteriores al agendamiento (como informes externos SML/DAM o notificaciones pendientes por receptor) pueden extender el plazo real.
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    let currentRegion = "valpo";
+    let catalogData = null;
+
+    function formatTitle(str) {
+      if (!str) return "";
+      const accents = {
+        "PROTECCION": "Protección", "ADOPCION": "Adopción", "TRANSACCION": "Transacción",
+        "GENERO": "Género", "MEDIACION": "Mediación", "CONTINUACION": "Continuación",
+        "OPOSICION": "Oposición", "REVISION": "Revisión", "CITACION": "Citación", "SUSPENSION": "Suspensión"
+      };
+      const acronyms = { "VIF": "VIF", "SML": "SML", "DAM": "DAM", "J.F.": "J.F.", "J.L.G.": "J.L.G.", "C.M.C.": "C.M.C." };
+      return str.split(" ").map((w, idx) => {
+        const up = w.toUpperCase();
+        if (acronyms[up]) return acronyms[up];
+        if (accents[up]) return accents[up];
+        if (/^\d+[°º]?$/.test(w)) return w;
+        const lower = w.toLowerCase();
+        if (idx > 0 && ["de", "del", "y", "a", "en", "con"].includes(lower)) return lower;
+        return lower.charAt(0).toUpperCase() + lower.slice(1);
+      }).join(" ");
+    }
+
+    function fillSelect(selectEl, items, formatFn, selectedVal) {
+      selectEl.innerHTML = "";
+      items.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item;
+        opt.textContent = formatFn ? formatFn(item) : item;
+        if (item === selectedVal) opt.selected = true;
+        selectEl.appendChild(opt);
+      });
+    }
+
+    function applyPreset(preset) {
+      document.getElementById("tribunal").value = preset.tribunal;
+      document.getElementById("tipo_audiencia").value = preset.tipo_audiencia;
+      document.getElementById("tipo_procedimiento").value = preset.tipo_procedimiento;
+      document.getElementById("macro_materia").value = preset.macro_materia;
+      document.getElementById("videoconferencia").value = String(preset.videoconferencia);
+      document.getElementById("orden_audiencia").value = String(preset.orden_audiencia);
+      document.getElementById("dias_desde_ingreso").value = String(preset.dias_desde_ingreso);
+      document.getElementById("mes_solicitud").value = String(preset.mes_solicitud);
+    }
+
+    async function loadCatalogs(region) {
+      currentRegion = region;
+      const resp = await fetch(`/api/catalogs?region=${encodeURIComponent(region)}`);
+      if (!resp.ok) throw new Error("No se pudieron cargar los catálogos de la jurisdicción.");
+      catalogData = await resp.json();
+
+      document.getElementById("jurisdiction-subtitle").textContent =
+        `Jurisdicción activa: ${catalogData.jurisdiction}`;
+
+      const tg = Math.round(catalogData.thresholds.tau_green * 100);
+      const to = Math.round(catalogData.thresholds.tau_opt * 100);
+      document.getElementById("threshold-note").textContent =
+        `Umbrales calibrados (${catalogData.region_name}): Demora Baja < ${tg}% · Demora Media ${tg}%–${to}% · Demora Alta ≥ ${to}%`;
+
+      const def = catalogData.defaults || {};
+      const cats = catalogData.catalogs;
+      fillSelect(document.getElementById("tribunal"), cats.tribunales, null, def.tribunal || cats.tribunales[0]);
+      fillSelect(document.getElementById("tipo_audiencia"), cats.tipos_audiencia, formatTitle, def.tipo_audiencia || "AUDIENCIA DE JUICIO");
+      fillSelect(document.getElementById("tipo_procedimiento"), cats.tipos_procedimiento, formatTitle, def.tipo_procedimiento || "CONTENCIOSA");
+      fillSelect(document.getElementById("macro_materia"), cats.macro_materias, null, def.macro_materia || "Litigación Contenciosa");
+
+      const presetsBox = document.getElementById("presets-container");
+      presetsBox.innerHTML = '<span class="preset-lbl">Casos de ejemplo:</span>';
+      Object.keys(catalogData.presets).forEach(k => {
+        const p = catalogData.presets[k];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "preset-chip";
+        btn.textContent = p.label;
+        btn.addEventListener("click", () => applyPreset(p));
+        presetsBox.appendChild(btn);
+      });
+
+      if (catalogData.presets.alta) {
+        applyPreset(catalogData.presets.alta);
+      }
+      document.getElementById("result-section").classList.remove("visible");
+    }
+
+    document.getElementById("tipo_procedimiento").addEventListener("change", (e) => {
+      if (catalogData && catalogData.proc_to_macro && catalogData.proc_to_macro[e.target.value]) {
+        document.getElementById("macro_materia").value = catalogData.proc_to_macro[e.target.value];
+      }
+    });
+
+    document.querySelectorAll(".region-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        document.querySelectorAll(".region-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        await loadCatalogs(btn.dataset.region);
+      });
+    });
+
+    document.getElementById("predict-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("error-box");
+      errBox.style.display = "none";
+
+      const btn = document.getElementById("btn-analyze");
+      btn.disabled = true;
+      btn.textContent = "Analizando...";
+
+      try {
+        const payload = {
+          region: currentRegion,
+          tribunal: document.getElementById("tribunal").value,
+          tipo_audiencia: document.getElementById("tipo_audiencia").value,
+          tipo_procedimiento: document.getElementById("tipo_procedimiento").value,
+          macro_materia: document.getElementById("macro_materia").value,
+          videoconferencia: Number(document.getElementById("videoconferencia").value),
+          orden_audiencia: Number(document.getElementById("orden_audiencia").value),
+          dias_desde_ingreso: Number(document.getElementById("dias_desde_ingreso").value),
+          mes_solicitud: Number(document.getElementById("mes_solicitud").value),
+        };
+
+        const resp = await fetch("/api/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!resp.ok) throw new Error("Error al consultar el modelo predictivo.");
+        const res = await resp.json();
+
+        const banner = document.getElementById("result-banner");
+        banner.className = `result-banner ${res.tier}`;
+        document.getElementById("res-etiqueta").textContent = res.etiqueta;
+        document.getElementById("res-sub").textContent = res.resumen_corto;
+        document.getElementById("res-prob").textContent = `${res.probabilidad_pct.toFixed(1)}%`;
+
+        document.getElementById("kpi-ventana").textContent =
+          `${res.rango_dias.p25} – ${res.rango_dias.p75} días`;
+        document.getElementById("kpi-mediana").textContent =
+          `Mediana histórica: ${res.rango_dias.mediana} días hábiles`;
+        document.getElementById("kpi-p90").textContent =
+          `${res.rango_dias.p90} días hábiles`;
+        document.getElementById("kpi-n").textContent =
+          `Respaldado en ${res.rango_dias.n_observaciones.toLocaleString("es-CL")} audiencias reales`;
+
+        document.getElementById("kpi-sla").textContent =
+          `${res.tramos_sla.sobre_30d.toFixed(0)}% excede 30 días`;
+        document.getElementById("sla-1").style.width = `${res.tramos_sla.rapido_15d}%`;
+        document.getElementById("sla-2").style.width = `${res.tramos_sla.estandar_30d}%`;
+        document.getElementById("sla-3").style.width = `${res.tramos_sla.sobre_30d}%`;
+        document.getElementById("lbl-sla-1").textContent = `≤15d: ${res.tramos_sla.rapido_15d.toFixed(0)}%`;
+        document.getElementById("lbl-sla-2").textContent = `16–30d: ${res.tramos_sla.estandar_30d.toFixed(0)}%`;
+        document.getElementById("lbl-sla-3").textContent = `>30d: ${res.tramos_sla.sobre_30d.toFixed(0)}%`;
+
+        document.getElementById("explain-lead").textContent = res.explicacion_etiqueta;
+
+        const driversEl = document.getElementById("drivers-list");
+        driversEl.innerHTML = "";
+        res.factores_clave.forEach(d => {
+          const li = document.createElement("li");
+          li.className = "driver-item";
+          const spanTxt = document.createElement("span");
+          spanTxt.textContent = d.factor;
+          const spanTag = document.createElement("span");
+          spanTag.className = `driver-tag ${d.direccion === "aumenta" ? "driver-up" : "driver-down"}`;
+          spanTag.textContent = d.direccion === "aumenta" ? "↑ Sube la espera" : "↓ Reduce la espera";
+          li.appendChild(spanTxt);
+          li.appendChild(spanTag);
+          driversEl.appendChild(li);
+        });
+
+        const actionsEl = document.getElementById("actions-list");
+        actionsEl.innerHTML = "";
+        res.acciones_recomendadas.forEach(a => {
+          const li = document.createElement("li");
+          li.textContent = a;
+          actionsEl.appendChild(li);
+        });
+
+        const sec = document.getElementById("result-section");
+        sec.classList.add("visible");
+        sec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (err) {
+        errBox.textContent = err.message || "Ocurrió un error al analizar el caso.";
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analizar tiempo de espera";
+      }
+    });
+
+    loadCatalogs("valpo");
+  </script>
+</body>
+</html>
