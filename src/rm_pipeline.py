@@ -486,7 +486,8 @@ def train_and_export_rm(df_raw: pd.DataFrame) -> Dict[str, Any]:
     # 1. Purged Expanding-Window CV sobre RM Train 2021–2023
     splits = get_purged_expanding_splits(df_train)
     cv_names = [
-        "Dummy Basal", "Logística 1-Var (TRIBUNAL_CORTO)", "Logística 1-Var (TIPO_AUDIENCIA)",
+        "Dummy Basal", "Dummy Invertido (Clase Minoritaria)",
+        "Logística 1-Var (TRIBUNAL_CORTO)", "Logística 1-Var (TIPO_AUDIENCIA)",
         "Regresión Logística", "Random Forest", "LightGBM", "XGBoost", "CatBoost",
     ]
     oof_records: Dict[str, List[np.ndarray]] = {k: [] for k in cv_names}
@@ -516,8 +517,9 @@ def train_and_export_rm(df_raw: pd.DataFrame) -> Dict[str, Any]:
         w_xgb_f = compute_recency_weights(d_tr["FECHA_PROGRAMACION"], lam_xgb)
         pi_ref_per_fold.append(float(np.average(d_tr["GLOBAL_TASA_SEV_60D"].to_numpy(), weights=w_xgb_f)))
 
-        # Baselines
+        # Baselines (Dummy Mayoritario y Dummy Invertido constant=1)
         p_dum = np.full(len(y_va_f), float(y_tr_f.mean()))
+        p_dum_inv = np.ones(len(y_va_f), dtype=np.float64)
         m_1t = make_pipeline(OneHotEncoder(handle_unknown="ignore"), LogisticRegression(max_iter=500, random_state=SEED))
         m_1t.fit(d_tr[["TRIBUNAL_CORTO"]], y_tr_f)
         p_1t = m_1t.predict_proba(d_va[["TRIBUNAL_CORTO"]])[:, 1]
@@ -570,6 +572,7 @@ def train_and_export_rm(df_raw: pd.DataFrame) -> Dict[str, Any]:
 
         fold_preds = {
             "Dummy Basal": p_dum,
+            "Dummy Invertido (Clase Minoritaria)": p_dum_inv,
             "Logística 1-Var (TRIBUNAL_CORTO)": p_1t,
             "Logística 1-Var (TIPO_AUDIENCIA)": p_1a,
             "Regresión Logística": p_lr_f,
@@ -741,6 +744,8 @@ def train_and_export_rm(df_raw: pd.DataFrame) -> Dict[str, Any]:
     # Baselines y Familias finales en RM Train 2021–2023
     p_tr_dummy = np.full(len(df_train), float(y_train.mean()))
     p_te_dummy = np.full(len(df_test), float(y_train.mean()))
+    p_tr_dummy_inv = np.ones(len(df_train), dtype=np.float64)
+    p_te_dummy_inv = np.ones(len(df_test), dtype=np.float64)
 
     m_1var_trib = make_pipeline(OneHotEncoder(handle_unknown="ignore"), LogisticRegression(max_iter=600, random_state=SEED))
     m_1var_trib.fit(df_train[["TRIBUNAL_CORTO"]], y_train)
@@ -824,6 +829,7 @@ def train_and_export_rm(df_raw: pd.DataFrame) -> Dict[str, Any]:
 
     model_eval_pairs = [
         ("Dummy Basal", p_tr_dummy, p_te_dummy, True),
+        ("Dummy Invertido (Clase Minoritaria)", p_tr_dummy_inv, p_te_dummy_inv, False),
         ("Logística 1-Var (TRIBUNAL_CORTO)", p_tr_1t, p_te_1t, False),
         ("Logística 1-Var (TIPO_AUDIENCIA)", p_tr_1a, p_te_1a, False),
         ("XGBoost Avance 3 (8 vars)", p_tr_av3_8v, p_te_av3_8v, False),

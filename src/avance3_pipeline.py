@@ -680,6 +680,7 @@ def main():
 
     oof_records: Dict[str, List[np.ndarray]] = {
         "Dummy Basal": [],
+        "Dummy Invertido (Clase Minoritaria)": [],
         "Logística 1-Var (TRIBUNAL_CORTO)": [],
         "Logística 1-Var (TIPO_AUDIENCIA)": [],
         "Regresión Logística": [],
@@ -703,10 +704,11 @@ def main():
         oof_pi_dyn_list.append(df_train.loc[va_idx, "GLOBAL_TASA_SEV_60D"].to_numpy(dtype=np.float64))
         oof_fold_ids.append(np.full(len(va_idx), f_idx, dtype=np.int32))
 
-        # 0. Dummy
+        # 0. Dummies (Mayoritario y Minoritario / Invertido)
         m_dum = DummyClassifier(strategy="prior", random_state=SEED).fit(X_tr_ohe, y_tr_f)
         p_dum = np.full(len(va_idx), float(y_tr_f.mean()))
-        # Nota: en clasificación dura @0.50 equivale a most_frequent (todo 0 pues prev < 0.5), y entrega prior basal en log-loss/AP
+        p_dum_inv = np.ones(len(va_idx), dtype=np.float64)
+        # Nota: p_dum en clasificación dura @0.50 equivale a most_frequent (todo 0); p_dum_inv equivale a constant=1 (todo Y=1)
 
         # 1a & 1b. Baselines 1-Var
         m_lr_1t = make_pipeline(OneHotEncoder(handle_unknown="ignore"), LogisticRegression(max_iter=500, random_state=SEED))
@@ -758,6 +760,7 @@ def main():
 
         fold_preds = {
             "Dummy Basal": p_dum,
+            "Dummy Invertido (Clase Minoritaria)": p_dum_inv,
             "Logística 1-Var (TRIBUNAL_CORTO)": p_lr_1t,
             "Logística 1-Var (TIPO_AUDIENCIA)": p_lr_1a,
             "Regresión Logística": p_lr,
@@ -1045,9 +1048,11 @@ def main():
         feature_to_raw_col.append(n_col)
 
     # Entrenar todos los modelos de la Tabla Maestra en Train 2021-2023
-    # 0. Dummy Basal (most_frequent para predicción dura + prevalencia basal para curvas/log-loss)
+    # 0. Dummies Basales (Mayoritario y Minoritario / Invertido constant=1)
     p_tr_dummy = np.full(len(df_train), float(y_train.mean()))
     p_te_dummy = np.full(len(df_test), float(y_train.mean()))
+    p_tr_dummy_inv = np.ones(len(df_train), dtype=np.float64)
+    p_te_dummy_inv = np.ones(len(df_test), dtype=np.float64)
 
     # 1a. Regresión Logística 1-Var (TRIBUNAL_CORTO)
     m_1var_trib = make_pipeline(OneHotEncoder(handle_unknown="ignore"), LogisticRegression(max_iter=600, random_state=SEED))
@@ -1147,6 +1152,7 @@ def main():
     # Ensamblar Tabla Maestra de Test
     model_eval_pairs = [
         ("Dummy Basal", p_tr_dummy, p_te_dummy, True),
+        ("Dummy Invertido (Clase Minoritaria)", p_tr_dummy_inv, p_te_dummy_inv, False),
         ("Logística 1-Var (TRIBUNAL_CORTO)", p_tr_1t, p_te_1t, False),
         ("Logística 1-Var (TIPO_AUDIENCIA)", p_tr_1a, p_te_1a, False),
         ("XGBoost Avance 3 (8 vars)", p_tr_av3_8v, p_te_av3_8v, False),

@@ -825,7 +825,8 @@ if seccion == SECCIONES[0]:
 
     st.markdown(f"#### A · Métricas Finales vs. Soluciones Base (`Test Out-of-Time 2024–2025`, $n = {resumen['test_rows']:,}$)")
     exec_rows_spec = [
-        ("Dummy Basal", "0. Dummy Basal (Clase Mayoritaria)"),
+        ("Dummy Basal", "0a. Dummy Basal (Clase Mayoritaria · Todo=0)"),
+        ("Dummy Invertido (Clase Minoritaria)", "0b. Dummy Invertido (Clase Minoritaria Y=1 · Todo=1)"),
         ("Logística 1-Var (TRIBUNAL_CORTO)", "1a. Logística 1-Var: TRIBUNAL_CORTO (Baseline Rúbrica §4.A)"),
         ("Logística 1-Var (TIPO_AUDIENCIA)", "1b. Logística 1-Var: TIPO_AUDIENCIA (Baseline Procesal)"),
         ("Regresión Logística", "2. Regresión Logística Completa Afinada (37 vars)"),
@@ -852,14 +853,16 @@ if seccion == SECCIONES[0]:
     base_rec_opt = base_1v_trib.get("test_rec_opt", base_1v_trib["test_rec_35"])
     win_rec_opt = win_te.get("test_rec_opt", win_te["test_rec_35"])
     base_ece = base_1v_trib.get("test_ece", 0.0)
+    dum_inv_f1 = resumen["test_results"].get("Dummy Invertido (Clase Minoritaria)", {}).get("test_f1_opt", 0.0)
+    win_f1_opt = win_te.get("test_f1_opt", win_te["test_f1_35"])
     st.success(
-        f"**📈 Interpretación de Valor Agregado vs. Baseline 1-Var (`TRIBUNAL_CORTO`):** "
+        f"**📈 Interpretación de Valor Agregado vs. Dummies y Baseline 1-Var (`TRIBUNAL_CORTO`):** "
+        f"El Dummy mayoritario (`Todo=0`) no detecta casos severos (`Recall=0%`, `F1=0`), mientras que el **Dummy invertido (`Todo=1`)** logra `F1={dum_inv_f1:.4f}` (`Recall=100%`) a costa de caer a `{resumen['test_prev']*100:.1f}%` de Accuracy. "
         f"Al modelar conjuntamente tribunal, ritual procesal y **cola realizada `< T`** (37 atributos sin fuga), "
-        f"el **`ROC-AUC` sube de `{base_1v_trib['test_roc_auc']:.4f}` a `{win_te['test_roc_auc']:.4f}`** (`+{delta_roc:.4f}`), "
-        f"el **`PR-AUC` escala de `{base_1v_trib['test_ap']:.4f}` a `{win_te['test_ap']:.4f}`** (**Lift `{lift_win:.2f}x`**), "
-        f"el **`Recall (@τ*={TAU_STAR:.2f})` pasa de `{base_rec_opt*100:.1f}%` a `{win_rec_opt*100:.1f}%`** "
-        f"(`@0,50: Acc={win_te['test_acc_50']*100:.1f}% · Prec={win_te['test_prec_50']*100:.1f}% · Rec={win_te['test_rec_50']*100:.1f}%`) "
-        f"y el error de calibración `ECE` baja de `{base_ece:.4f}` a **`{win_te['test_ece']:.4f}`** (`ROC-AUC 2025 = {ia_2025_roc:.4f}`)."
+        f"el Modelo Final eleva el **`ROC-AUC` de `{base_1v_trib['test_roc_auc']:.4f}` a `{win_te['test_roc_auc']:.4f}`** (`+{delta_roc:.4f}`), "
+        f"el **`PR-AUC` de `{base_1v_trib['test_ap']:.4f}` a `{win_te['test_ap']:.4f}`** (**Lift `{lift_win:.2f}x`**), "
+        f"el **`F1 (@τ*={TAU_STAR:.2f})` a `{win_f1_opt:.4f}`** (`Recall={win_rec_opt*100:.1f}%` vs `{base_rec_opt*100:.1f}%`) "
+        f"y baja el `ECE` de `{base_ece:.4f}` a **`{win_te['test_ece']:.4f}`** (`ROC-AUC 2025 = {ia_2025_roc:.4f}`)."
     )
 
     st.divider()
@@ -945,7 +948,8 @@ elif seccion == SECCIONES[2]:
     st.dataframe(pd.DataFrame(cv_rows).set_index("Modelo"), **ANCHO)
 
     orden_tabla_test = [
-        ("Dummy Basal", "0. Dummy Basal (0 características)"),
+        ("Dummy Basal", "0a. Dummy Basal (Clase Mayoritaria · Todo=0)"),
+        ("Dummy Invertido (Clase Minoritaria)", "0b. Dummy Invertido (Clase Minoritaria Y=1 · Todo=1)"),
         ("Logística 1-Var (TRIBUNAL_CORTO)", "1a. Logística 1-Var: TRIBUNAL_CORTO (Baseline Rúbrica)"),
         ("Logística 1-Var (TIPO_AUDIENCIA)", "1b. Logística 1-Var: TIPO_AUDIENCIA (Baseline Procesal)"),
         ("XGBoost Avance 3 (8 vars)", "2. XGBoost Base Avance 3 (8 variables estáticas)"),
