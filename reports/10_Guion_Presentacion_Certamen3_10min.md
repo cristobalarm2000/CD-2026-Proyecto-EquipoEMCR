@@ -13,8 +13,8 @@
 | **1. Apertura y Caso de Negocio** | `0:00 – 1:15` (`1m 15s`) | `/home` | Storytelling de datos (`RdA5`) + BI Operativa vs. EPM Estratégico + Ciclo EPM |
 | **2. Diagnóstico BI Operativa** | `1:15 – 2:45` (`1m 30s`) | `/bi` *(o `PBIX`)* | BI descriptiva, quiebre de régimen, análisis de variación e ineficiencias de sala |
 | **3. EPM, Balanced Scorecard y OKRs** | `2:45 – 5:15` (`2m 30s`) | `/bsc` | Balanced Scorecard (Kaplan & Norton), Mapa Estratégico, KPIs SMART (`Leading/Lagging`), OKRs y *Debiasing* |
-| **4. Demo en Vivo (Simulador + XAI)** | `5:15 – 7:30` (`2m 15s`) | `/prediccion` | BI Aumentada, *What-If*, *Prediction Machines* (Agrawal), *TreeSHAP* e interpretabilidad |
-| **5. Auditoría ML, Arquitectura y Ética** | `7:30 – 9:30` (`2m 00s`) | `/modelo-etica` | Validación *Out-of-Time*, Dummies, Métricas (`ROC-AUC/F1`), Lakehouse/Parquet y Ética en BI |
+| **4. Auditoría ML, Arquitectura y Ética** | `5:15 – 7:15` (`2m 00s`) | `/modelo-etica` | Validación *Out-of-Time*, Dummies, Métricas (`ROC-AUC/F1`), Lakehouse/Parquet y Ética en BI |
+| **5. Demo en Vivo (Simulador + XAI)** | `7:15 – 9:30` (`2m 15s`) | `/prediccion` | BI Aumentada, *What-If*, *Prediction Machines* (Agrawal), *TreeSHAP* e interpretabilidad |
 | **6. Cierre Ejecutivo** | `9:30 – 10:00` (`0m 30s`) | `/bsc` o `/home` | Síntesis de valor humano + cierre |
 
 ---
@@ -73,7 +73,25 @@
 
 ---
 
-## Bloque 4 · Demostración en Vivo: Predictor SaaS y Explainability (`5:15 – 7:30`)
+## Bloque 4 · Auditoría del Modelo Predictivo, Arquitectura y Ética en BI (`5:15 – 7:15`)
+
+**Pantalla en vivo:** Hacer clic en **`Modelo y Ética`** (`http://127.0.0.1:8000/modelo-etica`). Señalar brevemente la tabla comparativa (destacando **Dummy Basal `0a` vs. Dummy Invertido `0b`**), los **4 Pilares SHAP**, la **Arquitectura Lakehouse/Parquet** y el listado de **Ética y Gobernanza**. (Si alcanza el tiempo, conmutar 2 segundos a **Región Metropolitana** para mostrar `ROC-AUC = 0,7995`).
+
+### 📖 Concepto de Contenido Aplicado (`unidad_4.md` §4.4, §4.5, §4.N1 y §4.N3)
+- **Evaluación Rigurosa en Datos No Vistos y *Navaja de Ockham*:** Entrenamiento en `Train 2021–2023` con validación temporal purgada (*Purged Expanding-Window CV*, brecha `≥ 60` días hábiles para cero *data leakage*) y prueba ciega única *Out-of-Time* en `Test 2024–2025` (`n = 83.410` Valpo / `n = 174.865` RM).
+- **Métricas de Clasificación, Baselines y Calibración:** Uso conjunto de `ROC-AUC`, `PR-AUC`, `Precision`, `Recall`, `F1-Score` y `Matriz de Confusión (VP/VN/FP/FN)` comparando explícitamente **Dummy Mayoritario (`Todo=0`)** vs. **Dummy Invertido (`Todo=1`, clase minoritaria)** para desenmascarar la trampa del desbalance de clases.
+- **Arquitectura Moderna (Lakehouse / Parquet + Portable) y Ética en BI (Harari, Crawford, Russell):** Prevención del *dataísmo* reconociendo sesgos de origen (supervivencia, Paradoja de Simpson en videoconferencia), **privacidad y minimización de datos**, **transparencia (*Explainability*)** y diseño **Human-in-the-Loop**.
+
+### 🎙️ Guion de Exposición
+> *"Antes de ver cómo opera este motor en manos de un abogado, respaldemos en **`/modelo-etica`** su solidez técnica, arquitectura y ética:*  
+> - *Primero, **evaluación estricta sin fuga**: todos los modelos fueron evaluados sobre los mismos `83.410` casos futuros de `2024–2025` tras validación temporal purgada.*  
+> - *Segundo, **comparación honesta contra Dummies y Baselines**: el `Dummy Basal` que predice siempre la clase mayoritaria (`0`) aparenta un `84,41%` de Accuracy pero tiene **`0%` de Recall y `F1 = 0`**. Siguiendo la retroalimentación docente, incluimos el **Dummy Invertido (`Todo=1`)**, que logra `100%` de Recall y `F1 = 0,2697` en Valparaíso (`0,5804` en RM), exponiendo el piso real. Nuestro **Modelo Final Calibrado (XGBoost+RF + Saerens Prior-Shift)** supera ampliamente a ambos Dummies y al baseline de 1 variable (`ROC-AUC = 0,7175 → 0,9055` en Valparaíso y `0,6293 → 0,7995` en RM; `PR-AUC = 0,6321` con `Lift 4,06×` y `F1 = 0,6105`).*  
+> - *Tercero, en **TreeSHAP Global**, el `76,4%` del poder explicativo proviene del **estado actual de la cola realizada `< T`**, no de etiquetas estáticas.*  
+> - *Finalmente, en **Arquitectura y Ética** (Harari, Crawford, Russell): operamos sobre una arquitectura tipo Lakehouse en Apache Parquet comprimido y un motor JSON/NPZ sin pickle; aplicamos **minimización y privacidad** eliminando `RUC`, `ID_CAUSA` y `FECHA_FIRMA`; y declaramos abiertamente nuestros límites frente a eventos externos no observados —como peritajes SML/DAM o notificaciones por receptor, tal como advierten Taleb y Gigerenzer— asegurando que el modelo sea siempre apoyo **Human-in-the-Loop** y nunca automatismo ciego."*
+
+---
+
+## Bloque 5 · Demostración en Vivo: Predictor SaaS y Explainability (`7:15 – 9:30`)
 
 **Pantalla en vivo:** Hacer clic en **`Predicción`** (`http://127.0.0.1:8000/prediccion`).
 1. Clic en **`Analizar tiempo de espera`** con el escenario cargado (*Juicio Contencioso · Viña del Mar, Dic*) → **`Demora Alta (45,8%)`**.
@@ -86,28 +104,10 @@
 - **Interpretabilidad Local (*TreeSHAP*):** *"Un modelo que nadie entiende, nadie lo usa"*; cada predicción descompone qué variables empujaron al alza o a la baja la espera.
 
 ### 🎙️ Guion de Exposición
-> *"Veamos ahora cómo el abogado ejecuta el paso 2 del ciclo EPM en la pantalla **`/prediccion`**, diseñada bajo el enfoque de **Prediction Machines de Agrawal**: la IA no reemplaza al abogado; abarata la predicción para potenciar su criterio jurídico.*  
+> *"Ahora sí: con la arquitectura validada y auditada, pasemos a la demostración en vivo en **`/prediccion`** para ver cómo un abogado ejecuta el ciclo EPM en la práctica, bajo el enfoque de **Prediction Machines de Agrawal**: la IA no reemplaza al abogado; abarata la predicción para potenciar su criterio jurídico.*  
 > *Supongamos que un cliente llega hoy en diciembre por un **Juicio Contencioso en el Juzgado de Familia de Viña del Mar**. Al presionar **'Analizar tiempo de espera'**, el motor consulta el modelo real calibrado y arroja **Demora Alta (`45,8%` de riesgo > 60 días)**, superando el umbral de corte del `35%`, con una ventana empírica de `47 a 78 días` y un `84%` de exceder el SLA legal.*  
 > *Inmediatamente debajo, el apartado **'Explicación de la etiqueta'** traduce **TreeSHAP** al lenguaje del abogado: el tiempo medio reciente de esa sala, la carga de juicios de los últimos 60 días y la estacionalidad de diciembre/feriado judicial empujan la espera al alza. Con esto, el estudio activa de inmediato alimentos provisorios y cobra por hitos.*  
 > *(Modificar entradas en vivo — Análisis What-If):* *Si ahora simulamos una **Audiencia Preparatoria en Valparaíso en marzo**, el riesgo baja a **Demora Media (`22,3%`)**; y si cambiamos a una **Audiencia Inmediata de Protección en Limache**, cae a **Demora Baja (`0,7%`)**, recomendando tramitación ordinaria y tarifa estándar."*
-
----
-
-## Bloque 5 · Auditoría del Modelo Predictivo, Arquitectura y Ética en BI (`7:30 – 9:30`)
-
-**Pantalla en vivo:** Hacer clic en **`Modelo y Ética`** (`http://127.0.0.1:8000/modelo-etica`). Señalar brevemente la tabla comparativa (destacando **Dummy Basal `0a` vs. Dummy Invertido `0b`**), los **4 Pilares SHAP**, la **Arquitectura Lakehouse/Parquet** y el listado de **Ética y Gobernanza**. (Si alcanza el tiempo, conmutar 2 segundos a **Región Metropolitana** para mostrar `ROC-AUC = 0,7995`).
-
-### 📖 Concepto de Contenido Aplicado (`unidad_4.md` §4.4, §4.5, §4.N1 y §4.N3)
-- **Evaluación Rigurosa en Datos No Vistos y *Navaja de Ockham*:** Entrenamiento en `Train 2021–2023` con validación temporal purgada (*Purged Expanding-Window CV*, brecha `≥ 60` días hábiles para cero *data leakage*) y prueba ciega única *Out-of-Time* en `Test 2024–2025` (`n = 83.410` Valpo / `n = 174.865` RM).
-- **Métricas de Clasificación, Baselines y Calibración:** Uso conjunto de `ROC-AUC`, `PR-AUC`, `Precision`, `Recall`, `F1-Score` y `Matriz de Confusión (VP/VN/FP/FN)` comparando explícitamente **Dummy Mayoritario (`Todo=0`)** vs. **Dummy Invertido (`Todo=1`, clase minoritaria)** para desenmascarar la trampa del desbalance de clases.
-- **Arquitectura Moderna (Lakehouse / Parquet + Portable) y Ética en BI (Harari, Crawford, Russell):** Prevención del *dataísmo* reconociendo sesgos de origen (supervivencia, Paradoja de Simpson en videoconferencia), **privacidad y minimización de datos**, **transparencia (*Explainability*)** y diseño **Human-in-the-Loop**.
-
-### 🎙️ Guion de Exposición
-> *"Para defender la solidez técnica y ética exigida en el curso, pasamos a **`/modelo-etica`**:*  
-> - *Primero, **evaluación estricta sin fuga**: todos los modelos fueron evaluados sobre los mismos `83.410` casos futuros de `2024–2025` tras validación temporal purgada.*  
-> - *Segundo, **comparación honesta contra Dummies y Baselines**: el `Dummy Basal` que predice siempre la clase mayoritaria (`0`) aparenta un `84,41%` de Accuracy pero tiene **`0%` de Recall y `F1 = 0`**. Siguiendo la retroalimentación docente, incluimos el **Dummy Invertido (`Todo=1`)**, que logra `100%` de Recall y `F1 = 0,2697` en Valparaíso (`0,5804` en RM), exponiendo el piso real. Nuestro **Modelo Final Calibrado (XGBoost+RF + Saerens Prior-Shift)** supera ampliamente a ambos Dummies y al baseline de 1 variable (`ROC-AUC = 0,7175 → 0,9055` en Valparaíso y `0,6293 → 0,7995` en RM; `PR-AUC = 0,6321` con `Lift 4,06×` y `F1 = 0,6105`).*  
-> - *Tercero, en **TreeSHAP Global**, el `76,4%` del poder explicativo proviene del **estado actual de la cola realizada `< T`**, no de etiquetas estáticas.*  
-> - *Finalmente, en **Arquitectura y Ética** (Harari, Crawford, Russell): operamos sobre una arquitectura tipo Lakehouse en Apache Parquet comprimido y un motor JSON/NPZ sin pickle; aplicamos **minimización y privacidad** eliminando `RUC`, `ID_CAUSA` y `FECHA_FIRMA`; y declaramos abiertamente nuestros límites frente a eventos externos no observados —como peritajes SML/DAM o notificaciones por receptor, tal como advierten Taleb y Gigerenzer— asegurando que el modelo sea siempre apoyo **Human-in-the-Loop** y nunca automatismo ciego."*
 
 ---
 
