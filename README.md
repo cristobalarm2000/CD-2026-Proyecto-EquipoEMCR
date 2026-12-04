@@ -241,7 +241,8 @@ CD-2026-Proyecto-EquipoEMCR/
 │   ├── build_avance3_deliverables.py  # Generador automatizado de la presentación .pptx y notebook .ipynb
 │   ├── export_portable_avance3.py     # Exportador de artefactos portables (TreeSHAP, calibración, tramos y mapa)
 │   ├── saas_app.py                    # Backend FastAPI de LexPlazo SaaS (/home, /bi, /bsc, /prediccion, /modelo-etica)
-│   ├── saas_web/                      # Vistas HTML/CSS/JS estilo Genesis (BI Operativa, EPM/BSC, Predictor XAI, Ética)
+│   ├── build_static_saas.py           # Compilador de paquete estático autónomo `dist/` (Netlify / Cloudflare Pages)
+│   ├── saas_web/                      # Vistas HTML/CSS/JS estilo Genesis + motor estático client-side (`assets/lexplazo_static.js`)
 │   └── App/                           # Plataforma interactiva Streamlit
 │       ├── Inicio.py                  # Portada y router de navegación multi-página
 │       └── pages/
@@ -284,6 +285,21 @@ pip install -r requirements.txt
 streamlit run src/App/Inicio.py
 ```
 La aplicación se desplegará automáticamente en tu navegador en `http://localhost:8501`.
+
+### 4. Ejecutar o Empaquetar LexPlazo SaaS para Producción (Netlify / Cloudflare Pages)
+- **Modo desarrollo local (FastAPI):**
+```bash
+python -m uvicorn src.saas_app:app --host 127.0.0.1 --port 8000
+```
+- **Compilar paquete estático autocontenido (`dist/`, 100% serverless):**
+```bash
+python -m src.build_static_saas
+```
+El directorio `dist/` exporta las 5 vistas (`index.html`, `home.html`, `bi.html`, `bsc.html`, `prediccion.html`, `modelo-etica.html`), el cubo OLAP pre-agregado (`data/bi_cube.json`), los tableros EPM/Auditoría (`data/bsc.json`, `data/model_audit.json`), los modelos ML XGBoost JSON y Random Forest binarios compactos (`data/rf_*.bin` `< 17 MB`, compatibles con el límite de `25 MB` de Cloudflare Pages) y el adaptador client-side [`src/saas_web/assets/lexplazo_static.js`](src/saas_web/assets/lexplazo_static.js) (OLAP + inferencia + TreeSHAP en navegador).
+
+- **Desplegar `dist/` en Producción:**
+  - **Cloudflare Pages (CLI):** `npx wrangler pages deploy dist --project-name lexplazo` (o arrastrar la carpeta `dist/` en *Create application → Pages → Direct Upload*).
+  - **Netlify (CLI):** `npx netlify-cli deploy --prod --dir=dist` (usa [`netlify.toml`](netlify.toml) con Clean URLs y caché, o arrastrar `dist/` a Netlify Drop).
 
 ---
 
