@@ -91,6 +91,7 @@
       border: 1px solid var(--border);
       padding: 2px 8px;
       border-radius: 4px;
+      white-space: nowrap;
     }
 
     .nav-center {
@@ -104,8 +105,9 @@
       font-size: 14px;
       font-weight: 400;
       color: var(--text-secondary);
-      padding: 6px 14px;
+      padding: 6px 12px;
       border-radius: 6px;
+      white-space: nowrap;
       transition: background 150ms ease, color 150ms ease;
     }
     .nav-link:hover {
@@ -411,7 +413,10 @@
       </a>
       <nav class="nav-center" aria-label="Navegación principal">
         <a href="/home" class="nav-link active">Inicio</a>
+        <a href="/bi" class="nav-link">BI Operativa</a>
+        <a href="/bsc" class="nav-link">Balanced Scorecard</a>
         <a href="/prediccion" class="nav-link">Predicción</a>
+        <a href="/modelo-etica" class="nav-link">Modelo y Ética</a>
       </nav>
       <div class="nav-right">
         <a href="/prediccion" class="btn-ghost">Abrir Predictor →</a>
@@ -528,6 +533,43 @@
           <p>
             Alta probabilidad de superar 60 días hábiles (&gt; 2× el SLA legal). Se recomienda
             cobro por hitos y solicitud inmediata de medidas provisorias.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section-block">
+      <div class="section-head">
+        <h2 class="section-title">De la BI Operativa al Rendimiento Estratégico (EPM)</h2>
+        <p class="section-sub">
+          Mientras la BI operativa describe qué ocurrió en los tribunales, la capa EPM vincula cada predicción con
+          las metas del estudio mediante Balanced Scorecard, OKRs y control ético.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <article class="card">
+          <span class="card-index">MÓDULO 01 / BI OPERATIVA</span>
+          <h3>Diagnóstico Histórico</h3>
+          <p>
+            Tendencias anuales, benchmark de 30 juzgados, saturación por bloque horario y adopción telemática.
+            <br /><a href="/bi" style="color:var(--primary);font-weight:700;text-decoration:none;display:inline-block;margin-top:10px;">Explorar BI Operativa →</a>
+          </p>
+        </article>
+        <article class="card">
+          <span class="card-index">MÓDULO 02 / EPM &amp; BSC</span>
+          <h3>Balanced Scorecard &amp; OKRs</h3>
+          <p>
+            4 perspectivas de Kaplan y Norton, 9 KPIs SMART (Leading vs Lagging), mapa causa–efecto y metas vivas.
+            <br /><a href="/bsc" style="color:var(--primary);font-weight:700;text-decoration:none;display:inline-block;margin-top:10px;">Ver Balanced Scorecard →</a>
+          </p>
+        </article>
+        <article class="card">
+          <span class="card-index">MÓDULO 03 / AUDITORÍA &amp; ÉTICA</span>
+          <h3>Modelo Predictivo y Gobernanza</h3>
+          <p>
+            Validación Out-of-Time, contraste contra Dummies, TreeSHAP global, arquitectura Lake/Parquet y ética en BI.
+            <br /><a href="/modelo-etica" style="color:var(--primary);font-weight:700;text-decoration:none;display:inline-block;margin-top:10px;">Revisar Modelo y Ética →</a>
           </p>
         </article>
       </div>

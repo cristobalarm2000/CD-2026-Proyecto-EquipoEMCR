@@ -240,6 +240,8 @@ CD-2026-Proyecto-EquipoEMCR/
 │   ├── rm_pipeline.py                 # Pipeline ETL, CV temporal, calibración y exportación portable (Región Metropolitana)
 │   ├── build_avance3_deliverables.py  # Generador automatizado de la presentación .pptx y notebook .ipynb
 │   ├── export_portable_avance3.py     # Exportador de artefactos portables (TreeSHAP, calibración, tramos y mapa)
+│   ├── saas_app.py                    # Backend FastAPI de LexPlazo SaaS (/home, /bi, /bsc, /prediccion, /modelo-etica)
+│   ├── saas_web/                      # Vistas HTML/CSS/JS estilo Genesis (BI Operativa, EPM/BSC, Predictor XAI, Ética)
 │   └── App/                           # Plataforma interactiva Streamlit
 │       ├── Inicio.py                  # Portada y router de navegación multi-página
 │       └── pages/

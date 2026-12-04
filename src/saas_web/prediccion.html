@@ -89,6 +89,7 @@
       border: 1px solid var(--border);
       padding: 2px 8px;
       border-radius: 4px;
+      white-space: nowrap;
     }
 
     .nav-center {
@@ -102,8 +103,9 @@
       font-size: 14px;
       font-weight: 400;
       color: var(--text-secondary);
-      padding: 6px 14px;
+      padding: 6px 12px;
       border-radius: 6px;
+      white-space: nowrap;
       transition: background 150ms ease, color 150ms ease;
     }
     .nav-link:hover {
@@ -566,7 +568,10 @@
       </a>
       <nav class="nav-center" aria-label="Navegación principal">
         <a href="/home" class="nav-link">Inicio</a>
+        <a href="/bi" class="nav-link">BI Operativa</a>
+        <a href="/bsc" class="nav-link">Balanced Scorecard</a>
         <a href="/prediccion" class="nav-link active">Predicción</a>
+        <a href="/modelo-etica" class="nav-link">Modelo y Ética</a>
       </nav>
       <div class="nav-right">ES · LEY 19.968</div>
     </div>
@@ -735,8 +740,10 @@
         </div>
 
         <div class="scope-note">
-          Estimación estadística alimentada con el estado vigente de cola del juzgado al momento de solicitar audiencia.
-          Factores posteriores al agendamiento (como informes externos SML/DAM o notificaciones pendientes por receptor) pueden extender el plazo real.
+          Estimación estadística alimentada con el estado vigente de cola del juzgado al momento de solicitar audiencia (<em>Reference Class Forecasting</em>, rango P25–P75).
+          Factores posteriores al agendamiento (informes externos SML/DAM o notificaciones por receptor) pueden extender el plazo real.
+          · <a href="/bsc" style="color:var(--primary);font-weight:700;text-decoration:none;">Ver impacto en Balanced Scorecard (KPI Leading)</a>
+          · <a href="/modelo-etica" style="color:var(--primary);font-weight:700;text-decoration:none;">Ver métricas y ética del modelo →</a>
         </div>
       </section>
     </div>
